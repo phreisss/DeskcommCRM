@@ -1899,6 +1899,10 @@ export const AUDIT_ACTIONS = [
   // do número novo chegou a voltar a zero: é a pergunta "por que este número
   // começou a prospectar no primeiro dia?" respondida sem abrir o histórico.
   "channel.numero_trocado",
+  // M00 do módulo imobiliário — `scripts/provisionar-imobiliaria.ts` aplicou o
+  // perfil (funil, agente, teto, proteção de envio, módulos). Só audita quando
+  // houve ação; metadata leva os TIPOS das ações aplicadas.
+  "imobiliario.perfil_provisionado",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */
