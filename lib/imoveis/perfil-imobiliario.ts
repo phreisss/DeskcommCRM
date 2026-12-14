@@ -72,8 +72,9 @@ export const MODULOS_DESLIGADOS_NA_EMPRESA = [
 ] as const satisfies readonly ModuloPorEmpresa[];
 
 /**
- * Os módulos que o servidor das imobiliárias liga em `/admin/sistema`: os
- * marcados "Ligar" e os de "Plano superior" no ticket (ligados no servidor
+ * Os módulos que o servidor das imobiliárias liga em `/admin/sistema` (e o
+ * imobiliário, instalado em `/admin/modulos`): os marcados "Ligar" e os de
+ * "Plano superior" no ticket (ligados no servidor
  * para poderem ser vendidos por empresa). Tudo o que não está aqui fica
  * desligado no servidor. Isto é a REFERÊNCIA da configuração — quem liga é o
  * dono do servidor, pela tela.
@@ -90,6 +91,9 @@ export const MODULOS_LIGADOS_NO_SERVIDOR = [
   "fluxos_atendimento",
   "canal_webchat",
   "banco_externo",
+  // O próprio módulo imobiliário (M01). É módulo de TABELA: instala-se em
+  // `/admin/modulos`, não em `/admin/sistema`.
+  "imobiliario",
 ] as const satisfies readonly ModuloOpcional[];
 
 /** O que uma imobiliária enxerga: o servidor menos o que o perfil desliga nela. */

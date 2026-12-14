@@ -313,6 +313,14 @@ const PROVA_DE_MODULO: Record<string, { readonly arquivo: string; readonly razao
       "própria organização; a função que anexa recusa anon e authenticated e só o service_role " +
       "a executa.",
   },
+  imoveis_detalhes: {
+    arquivo: "tests/invariants/imobiliario-modulo.test.ts",
+    razao:
+      "JWT real (`set local role authenticated` + claims): manager, agent e viewer da imobiliária A " +
+      "leem o imóvel de A (contagem positiva) e zero da B; só manager cadastra, edita e apaga; " +
+      "manager de A não escreve com o organization_id da B nem no imóvel da B; e o gatilho de " +
+      "vínculo recusa item do catálogo de outra organização mesmo na escrita do servidor.",
+  },
 };
 
 /* ── probe 1: a varredura de RLS, copiada do irmão (rls-completude-varredura.test.ts) ── */

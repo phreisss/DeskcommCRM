@@ -118,12 +118,15 @@ export const MODULOS_OPCIONAIS = [
   // dela em `settings.hotelaria.ativa` (capacidade `hotelaria`).
   "hotelaria",
   "studio",
+  // Módulo imobiliário (fork, ticket M01, migration 9718). Módulo de TABELA —
+  // `imoveis_detalhes` nasce só em `fn_imobiliario_provisionar`.
+  "imobiliario",
 ] as const;
 export type ModuloOpcional = (typeof MODULOS_OPCIONAIS)[number];
 
 /** Os módulos de tabela do ADR-0002 dentro de `MODULOS_OPCIONAIS` — resolvidos por
  * `modulos_instalados.estado = 'ativo'`, nunca por `platform_config`. */
-const MODULOS_DE_TABELA = ["honorarios", "financeiro", "lista_de_espera", "cadencias", "ouvidoria", "amigo", "catalogo_servicos", "hotelaria", "studio"] as const satisfies readonly ModuloOpcional[];
+const MODULOS_DE_TABELA = ["honorarios", "financeiro", "lista_de_espera", "cadencias", "ouvidoria", "amigo", "catalogo_servicos", "hotelaria", "studio", "imobiliario"] as const satisfies readonly ModuloOpcional[];
 
 /**
  * Só os módulos por FLAG — os que a tela `/admin/sistema` liga e desliga via
