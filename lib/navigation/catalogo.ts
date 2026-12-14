@@ -455,6 +455,20 @@ export const NAV_CATALOG = [
     capacidade: "servicos",
   },
   {
+    // Módulo `imobiliario` (fork, M01): a porta só existe com o módulo
+    // instalado em `/admin/modulos`. Ao lado de Produtos e Serviços porque o
+    // imóvel é item do mesmo catálogo. No hub, e não no menu lateral: o menu
+    // tem limite medido em pixels (ver `tests/unit/navegacao-registry.test.ts`),
+    // e a empresa pode fixá-la pela personalização do menu.
+    href: "/app/imoveis",
+    label: "Imóveis",
+    description: "Os imóveis que a imobiliária tem para vender ou alugar.",
+    icon: "Storefront",
+    group: "crm",
+    section: "Preparar a venda",
+    modulo: "imobiliario",
+  },
+  {
     href: "/app/imports",
     label: "Importações",
     description: "Lotes CSV/XLSX de empresas, pessoas e telefones.",

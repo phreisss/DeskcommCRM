@@ -93,6 +93,15 @@ export const CATALOGO_DE_MODULOS: readonly ModuloCatalogo[] = [
     nome: "Assistente do CRM",
     descricao: "Permite que cada empresa habilite a IA nos editores de follow-up e automação.",
   },
+  {
+    // Fork, ticket M01 (migration 9718): o imóvel é item do catálogo, e o
+    // detalhe de imóvel nasce só onde o módulo é instalado.
+    slug: "imobiliario",
+    nome: "Imobiliário",
+    descricao:
+      "Cadastro de imóveis para imobiliárias: finalidade, tipo, cidade, bairro, quartos, vagas, " +
+      "área e status de cada imóvel do catálogo. Sem instalar, não existe tabela nem tela de imóveis.",
+  },
 ];
 
 export function moduloDoCatalogo(slug: string): ModuloCatalogo | undefined {

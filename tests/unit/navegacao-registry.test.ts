@@ -213,6 +213,8 @@ describe("hubSections", () => {
       "/app/products",
       // #3480 (fatia 2): o catálogo de serviços, ao lado de Produtos. Só com o módulo instalado.
       "/app/servicos",
+      // Módulo imobiliário (fork, M01): o imóvel é item do catálogo, ao lado de Serviços. Só com o módulo instalado.
+      "/app/imoveis",
       "/app/imports",
       "/app/settings/tenant/pipelines",
       "/app/proposals",
