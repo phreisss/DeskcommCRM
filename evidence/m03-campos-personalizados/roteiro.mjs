@@ -59,10 +59,10 @@ try {
       await apagar.click();
       await p.getByRole("button", { name: "Apagar campo" }).click();
       await p.getByText("Campo apagado").first().waitFor();
-      await p.waitForLoadState("networkidle");
+      // Recarrega antes de procurar o próximo: a lista se refaz depois do aviso.
+      await abrirCampos(p);
     }
   }
-  await abrirCampos(p);
   await p.screenshot({ path: foto("01-campos-vazio-gestor-desktop.png"), fullPage: true });
 
   // ── Campos-base: nenhum botão de apagar ─────────────────────────────────
@@ -112,7 +112,7 @@ try {
 
   // ── O formulário do imóvel mostra cada tipo com o controle certo ────────
   await p.goto("/app/imoveis", { waitUntil: "networkidle" });
-  await p.getByTestId("item-do-imovel").first().getByRole("link").first().click();
+  await p.getByTestId("imovel-da-lista").first().getByRole("link").first().click();
   await p.waitForURL(/\/app\/imoveis\/[0-9a-f-]{36}$/);
   const idImovel = p.url().split("/").pop();
   const ctrl = {
@@ -153,17 +153,6 @@ try {
   log("valores ao reabrir:", JSON.stringify(volta));
   await p.screenshot({ path: foto("06-imovel-com-campos-desktop.png"), fullPage: true });
 
-  // A lista recusa opção fora do cadastro também na API (o banco é quem diz).
-  const fora = await p.request.put(`/api/v1/imoveis/${idImovel}`, {
-    data: await p.evaluate(async (id) => {
-      const r = await fetch(`/api/v1/imoveis/${id}`);
-      const { data } = await r.json();
-      return { id: data.id, ...data };
-    }, idImovel),
-    headers: { origin: BASE },
-  });
-  log("PUT de controle (sem mudar nada):", fora.status());
-
   // ── Celular ─────────────────────────────────────────────────────────────
   const gc = await entrar(browser, "gerente@imobiliaria-exemplo.local", CELULAR);
   await abrirCampos(gc.page);
@@ -191,7 +180,11 @@ try {
   const c = await entrar(browser, "corretor@imobiliaria-exemplo.local", CELULAR);
   await c.page.goto("/app/imoveis", { waitUntil: "networkidle", timeout: 180_000 });
   log("corretor: botão Campos =", await c.page.getByRole("link", { name: "Campos" }).count());
-  await c.page.goto("/app/imoveis/campos", { waitUntil: "networkidle" });
+  await c.page.goto("/app/imoveis/campos");
+  // O redirecionamento chega depois do esqueleto de carregamento (streaming):
+  // espera o destino, não o primeiro "networkidle".
+  await c.page.waitForURL((u) => u.pathname === "/app/imoveis", { timeout: 120_000 });
+  await c.page.getByTestId("imovel-da-lista").first().waitFor();
   log("corretor em /app/imoveis/campos foi para:", new URL(c.page.url()).pathname);
   const recusa = await c.page.request.post("/api/v1/imoveis/campos", {
     data: { nome: "Churrasqueira", tipo: "sim_nao", usar_na_busca: false },
@@ -199,6 +192,12 @@ try {
   });
   log("corretor POST /api/v1/imoveis/campos:", recusa.status());
   await c.page.screenshot({ path: foto("10-corretor-sem-campos-360.png"), fullPage: true });
+
+  // O corretor (sem permissão de editar) vê a ficha, com os valores que sobraram.
+  await c.page.goto(`/app/imoveis/${idImovel}`, { waitUntil: "networkidle" });
+  const naFicha = await c.page.getByTestId("valor-personalizado").allTextContents();
+  log("ficha do corretor:", naFicha.join(" | "));
+  await c.page.screenshot({ path: foto("11-ficha-corretor-360.png"), fullPage: true });
 } finally {
   await browser.close();
 }

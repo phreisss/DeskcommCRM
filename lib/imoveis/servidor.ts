@@ -22,7 +22,13 @@ import type {
   StatusDoImovel,
   TipoDeImovel,
 } from "@/lib/imoveis/cadastro";
-import { TETO_DE_CAMPOS, type CampoPersonalizado, type ValorDeCampo } from "@/lib/imoveis/campos";
+import {
+  ehMensagemDosCampos,
+  MENSAGENS_DOS_CAMPOS,
+  TETO_DE_CAMPOS,
+  type CampoPersonalizado,
+  type ValorDeCampo,
+} from "@/lib/imoveis/campos";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -324,12 +330,20 @@ export async function assinarFotos(
   return urls;
 }
 
-/** As mensagens de validação no idioma de quem pediu. */
+/**
+ * As mensagens de validação no idioma de quem pediu. Só as do conjunto fechado
+ * (`MENSAGENS_DOS_CAMPOS`) passam pela tradução; o resto sai como veio.
+ */
 export function traduzirDetalhes(
   detalhes: Record<string, string>,
   t: (texto: string) => string,
 ): Record<string, string> {
-  return Object.fromEntries(Object.entries(detalhes).map(([k, v]) => [k, t(v)]));
+  return Object.fromEntries(
+    Object.entries(detalhes).map(([k, v]) => [
+      k,
+      ehMensagemDosCampos(v) ? t(MENSAGENS_DOS_CAMPOS[v]) : v,
+    ]),
+  );
 }
 
 /** A recusa do banco na escrita de um campo vira a mensagem do campo certo. */

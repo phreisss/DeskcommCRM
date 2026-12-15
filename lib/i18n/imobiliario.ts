@@ -163,6 +163,7 @@ export const TEXTOS_IMOBILIARIO = {
     es: "Cree los campos que su inmobiliaria usa además de los habituales — piscina, piso, orientación. Aparecen en el registro y en la ficha de cada inmueble.",
   },
   "Campos-base": { es: "Campos base" },
+  "Link do anúncio": { es: "Enlace del anuncio" },
   "Fazem parte de todo imóvel e não podem ser apagados.": {
     es: "Forman parte de todo inmueble y no se pueden eliminar.",
   },
