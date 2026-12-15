@@ -22,7 +22,20 @@ import {
   STATUS_DO_IMOVEL,
   TIPOS_DE_IMOVEL,
 } from "@/lib/imoveis/cadastro";
-import { corpoDoRascunho, RASCUNHO_VAZIO, type RascunhoDoImovel } from "@/lib/imoveis/rascunho";
+import {
+  ehMensagemDosCampos,
+  MENSAGENS_DOS_CAMPOS,
+  rascunhoDosValores,
+  valoresDoRascunho,
+  type CampoPersonalizado,
+  type RascunhoDosCampos,
+} from "@/lib/imoveis/campos";
+import {
+  corpoDoRascunho,
+  RASCUNHO_VAZIO,
+  type CampoDoRascunho,
+  type RascunhoDoImovel,
+} from "@/lib/imoveis/rascunho";
 
 /** O `<select>` nativo com a cara do `Input`: no celular abre o seletor do sistema. */
 export const CLASSE_DO_SELECT =
@@ -72,30 +85,54 @@ function Campo({
  * imóvel, onde entram as fotos (o caminho da foto no bucket precisa do id).
  * Com `id`, salva e fica.
  */
-export function FormularioDoImovel({ id, inicial }: { id?: string; inicial?: RascunhoDoImovel }) {
+/** O `id` do elemento de cada chave de erro: `preco` → `imovel-preco`, `campo:c1` → `imovel-campo-c1`. */
+const idDoCampo = (chave: string) => `imovel-${chave.replace(":", "-")}`;
+
+export function FormularioDoImovel({
+  id,
+  inicial,
+  campos = [],
+}: {
+  id?: string;
+  inicial?: RascunhoDoImovel;
+  /** M03: os campos personalizados da imobiliária, na ordem do gestor. */
+  campos?: readonly CampoPersonalizado[];
+}) {
   const t = useT();
   const router = useRouter();
   const [r, setR] = React.useState<RascunhoDoImovel>(inicial ?? RASCUNHO_VAZIO);
+  const [valores, setValores] = React.useState<RascunhoDosCampos>(() =>
+    rascunhoDosValores(campos, inicial?.campos ?? {}),
+  );
   const [erros, setErros] = React.useState<Record<string, string>>({});
   const [salvando, setSalvando] = React.useState(false);
 
   const mudar =
-    (campo: keyof RascunhoDoImovel) =>
+    (campo: CampoDoRascunho) =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
       setR((atual) => ({ ...atual, [campo]: e.target.value }));
       if (erros[campo]) setErros(({ [campo]: _, ...resto }) => resto);
     };
+
+  const mudarValor = (campoId: string, valor: string | boolean) => {
+    setValores((atual) => ({ ...atual, [campoId]: valor }));
+    const chave = `campo:${campoId}`;
+    if (erros[chave]) setErros(({ [chave]: _, ...resto }) => resto);
+  };
 
   /** Erros com o nome da API (`preco_cents`) ou do rascunho (`preco`) → campo da tela. */
   function errosNaTela(daApi: Record<string, unknown>): Record<string, string> {
     const saida: Record<string, string> = {};
     for (const [campo, msg] of Object.entries(daApi)) {
       if (typeof msg !== "string") continue;
-      // A mensagem é de um conjunto fechado (`MENSAGENS_DO_CADASTRO`), e cada
-      // uma tem tradução. Fora dele (erro que ninguém previu), sai como veio.
+      // A mensagem é de um conjunto fechado (`MENSAGENS_DO_CADASTRO` ou, nos
+      // campos personalizados, `MENSAGENS_DOS_CAMPOS`), e cada uma tem
+      // tradução. Fora deles (erro que ninguém previu), sai como veio.
       saida[CAMPO_DA_API[campo] ?? campo] = ehMensagemDoCadastro(msg)
         ? t(MENSAGENS_DO_CADASTRO[msg])
-        : msg;
+        : ehMensagemDosCampos(msg)
+          ? t(MENSAGENS_DOS_CAMPOS[msg])
+          : msg;
     }
     return saida;
   }
@@ -103,25 +140,30 @@ export function FormularioDoImovel({ id, inicial }: { id?: string; inicial?: Ras
   async function salvar(e: React.FormEvent) {
     e.preventDefault();
     const lido = corpoDoRascunho(r);
-    if (!lido.ok) {
-      setErros(errosNaTela(lido.erros));
+    const lidosOsCampos = valoresDoRascunho(campos, valores);
+    const problemas = {
+      ...(lido.ok ? {} : errosNaTela(lido.erros)),
+      ...(lidosOsCampos.ok ? {} : errosNaTela(lidosOsCampos.erros)),
+    };
+    if (!lido.ok || !lidosOsCampos.ok) {
+      setErros(problemas);
       // Leva o foco ao primeiro campo com problema: no celular ele pode estar fora da tela.
-      const primeiro = Object.keys(errosNaTela(lido.erros))[0];
-      if (primeiro) document.getElementById(`imovel-${primeiro}`)?.focus();
+      const primeiro = Object.keys(problemas)[0];
+      if (primeiro) document.getElementById(idDoCampo(primeiro))?.focus();
       return;
     }
+    // Sem campo personalizado na imobiliária, o corpo vai sem a chave.
+    const corpo =
+      campos.length > 0 ? { ...lido.corpo, campos: lidosOsCampos.valores } : lido.corpo;
     setSalvando(true);
     try {
       if (id) {
-        await apiClient.put(`/api/v1/imoveis/${id}`, lido.corpo);
+        await apiClient.put(`/api/v1/imoveis/${id}`, corpo);
         toast.success(t("Imóvel salvo"));
         router.refresh();
       } else {
         // O apiClient devolve o envelope inteiro: `{ data: { id } }`.
-        const criado = await apiClient.post<{ data: { id: string } }>(
-          "/api/v1/imoveis",
-          lido.corpo,
-        );
+        const criado = await apiClient.post<{ data: { id: string } }>("/api/v1/imoveis", corpo);
         toast.success(t("Imóvel cadastrado. Agora adicione as fotos."));
         router.push(`/app/imoveis/${criado.data.id}`);
       }
@@ -135,7 +177,7 @@ export function FormularioDoImovel({ id, inicial }: { id?: string; inicial?: Ras
     }
   }
 
-  const props = (campo: keyof RascunhoDoImovel) => ({
+  const props = (campo: CampoDoRascunho) => ({
     id: `imovel-${campo}`,
     value: r[campo],
     onChange: mudar(campo),
@@ -223,6 +265,21 @@ export function FormularioDoImovel({ id, inicial }: { id?: string; inicial?: Ras
         </Campo>
       </fieldset>
 
+      {campos.length > 0 ? (
+        <fieldset className="grid gap-4 sm:grid-cols-2" data-testid="outros-campos">
+          <legend className="mb-3 text-base font-semibold">{t("Outros campos")}</legend>
+          {campos.map((c) => (
+            <ControleDoCampo
+              key={c.id}
+              campo={c}
+              valor={valores[c.id]}
+              erro={erros[`campo:${c.id}`]}
+              aoMudar={(v) => mudarValor(c.id, v)}
+            />
+          ))}
+        </fieldset>
+      ) : null}
+
       <fieldset className="grid gap-4 sm:grid-cols-2">
         <legend className="mb-3 text-base font-semibold">{t("Divulgação")}</legend>
         <Campo
@@ -264,5 +321,77 @@ export function FormularioDoImovel({ id, inicial }: { id?: string; inicial?: Ras
         </Button>
       </div>
     </form>
+  );
+}
+
+/**
+ * Um campo personalizado com o controle do tipo dele (M03): caixa para
+ * sim/não, número com teclado decimal, seleção para lista e texto livre.
+ */
+function ControleDoCampo({
+  campo,
+  valor,
+  erro,
+  aoMudar,
+}: {
+  campo: CampoPersonalizado;
+  valor: string | boolean | undefined;
+  erro?: string;
+  aoMudar: (valor: string | boolean) => void;
+}) {
+  const t = useT();
+  const id = idDoCampo(`campo:${campo.id}`);
+  const descricao = erro ? `${id}-erro` : undefined;
+
+  if (campo.tipo === "sim_nao") {
+    return (
+      <div className="flex min-h-11 items-center gap-3 lg:min-h-0">
+        <input
+          id={id}
+          type="checkbox"
+          checked={valor === true}
+          onChange={(e) => aoMudar(e.target.checked)}
+          className="size-4 shrink-0 accent-accent"
+        />
+        <label htmlFor={id} className="text-sm font-medium">
+          {campo.nome}
+        </label>
+      </div>
+    );
+  }
+
+  const texto = typeof valor === "string" ? valor : "";
+  return (
+    <Campo id={id} rotulo={campo.nome} erro={erro}>
+      {campo.tipo === "lista" ? (
+        <select
+          id={id}
+          value={texto}
+          onChange={(e) => aoMudar(e.target.value)}
+          className={CLASSE_DO_SELECT}
+          aria-invalid={erro ? true : undefined}
+          aria-describedby={descricao}
+        >
+          <option value="">{t("Não informado")}</option>
+          {(campo.opcoes ?? []).map((o) => (
+            <option key={o} value={o}>
+              {o}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <Input
+          id={id}
+          type="text"
+          value={texto}
+          onChange={(e) => aoMudar(e.target.value)}
+          inputMode={campo.tipo === "numero" ? "decimal" : undefined}
+          maxLength={campo.tipo === "texto" ? 500 : 30}
+          className={campo.tipo === "numero" ? "tabular-nums" : undefined}
+          aria-invalid={erro ? true : undefined}
+          aria-describedby={descricao}
+        />
+      )}
+    </Campo>
   );
 }

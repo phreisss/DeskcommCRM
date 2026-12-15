@@ -14,6 +14,12 @@ import { moldeDeProvisionadora } from "./molde-de-provisionadora";
 moldeDeProvisionadora({
   modulo: "imobiliario",
   // M02 (migration 9719): a configuração da imobiliária ("corretor pode cadastrar").
-  tabelas: ["imoveis_detalhes", "imobiliario_configuracoes"],
-  protecaoPropria: ["imoveis_detalhes", "imobiliario_configuracoes"],
+  // M03 (migration 9723): os campos personalizados e os valores de cada imóvel.
+  tabelas: ["imoveis_detalhes", "imobiliario_configuracoes", "imoveis_campos", "imoveis_valores"],
+  protecaoPropria: [
+    "imoveis_detalhes",
+    "imobiliario_configuracoes",
+    "imoveis_campos",
+    "imoveis_valores",
+  ],
 });

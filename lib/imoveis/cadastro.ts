@@ -128,6 +128,18 @@ export const imovelSchema = z.object({
       .optional(),
   ),
   status: z.enum(STATUS_DO_IMOVEL, { message: "Escolha a situação do imóvel." }).default("disponivel"),
+  /**
+   * M03: o valor de cada campo personalizado, pelo id do campo. O tipo e as
+   * opções de cada campo são conferidos pelo BANCO (a rota não lê os campos):
+   * sem a chave, os valores gravados ficam como estão.
+   */
+  campos: z
+    .record(
+      z.string(),
+      z.union([z.boolean(), z.number().finite(), z.string().max(500), z.null()]),
+      { message: "Confira os campos personalizados." },
+    )
+    .optional(),
 });
 
 export type ImovelDoCadastro = z.infer<typeof imovelSchema>;
@@ -163,6 +175,7 @@ export const MENSAGENS_DO_CADASTRO = {
   "Escreva o preço assim: 450.000,00": "Escreva o preço assim: 450.000,00",
   "Escreva o condomínio assim: 380,00": "Escreva o condomínio assim: 380,00",
   "Já existe um imóvel ou produto com esse código.": "Já existe um imóvel ou produto com esse código.",
+  "Confira os campos personalizados.": "Confira os campos personalizados.",
 } as const;
 
 export type MensagemDoCadastro = keyof typeof MENSAGENS_DO_CADASTRO;

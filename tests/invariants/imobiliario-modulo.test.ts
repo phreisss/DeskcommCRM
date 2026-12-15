@@ -77,7 +77,14 @@ const novoDetalhe = (org: string, produto: string) =>
 
 describe("módulo imobiliário — tabela só existe com o módulo instalado", () => {
   it("a migration não cria tabela sem instalar, reaplica sem erro e está no baseline", () => {
-    expect(readFileSync("supabase/baseline.sql", "utf8")).toContain(migration.split("\n").slice(1).join("\n"));
+    // A seção e toda função estão no baseline; a cópia literal não — a
+    // provisionadora foi redefinida depois (9719, 9723) e o baseline guarda só a
+    // definição final (tests/unit/baseline-nao-constroi-o-que-derruba.test.ts).
+    const baseline = readFileSync("supabase/baseline.sql", "utf8");
+    expect(baseline).toContain(migration.split("\n").find((l) => l.startsWith("-- ---- imobiliário"))!);
+    for (const [, funcao] of migration.matchAll(/create or replace function (public\.\w+)\(/g)) {
+      expect(baseline).toContain(`create or replace function ${funcao}(`);
+    }
     expect(sql(`${migration}\nselect to_regclass('public.imoveis_detalhes') is null;`, false)).toBe("t");
   });
 

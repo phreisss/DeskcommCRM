@@ -329,6 +329,20 @@ const PROVA_DE_MODULO: Record<string, { readonly arquivo: string; readonly razao
       "desligada, o banco recusa o corretor pela função e pela sessão; ligada, aceita; e reinstalar " +
       "o módulo mantém a configuração.",
   },
+  imoveis_campos: {
+    arquivo: "tests/invariants/imobiliario-campos.test.ts",
+    razao:
+      "JWT real: cada gestor lê só os campos da própria imobiliária (A vê os seus, B vê só o dela); " +
+      "o gestor da B não cria campo na A nem apaga o da A; o corretor lê mas não cria, não muda, não " +
+      "reordena e não apaga; anon não lê.",
+  },
+  imoveis_valores: {
+    arquivo: "tests/invariants/imobiliario-campos.test.ts",
+    razao:
+      "JWT real: o gestor da B lê zero valores da A; o gatilho recusa valor de campo de outra " +
+      "organização mesmo na escrita do servidor; a lista só aceita as opções cadastradas pela " +
+      "sessão e pela função; anon não lê.",
+  },
 };
 
 /* ── probe 1: a varredura de RLS, copiada do irmão (rls-completude-varredura.test.ts) ── */

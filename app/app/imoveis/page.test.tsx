@@ -133,6 +133,20 @@ describe("tela de Imóveis", () => {
     expect(screen.queryByText("Corretores podem cadastrar imóveis")).toBeNull();
   });
 
+  it("M03: a porta 'Campos' é só do gestor — nem o corretor liberado a vê", async () => {
+    comPapel("manager", true);
+    render(await ImoveisPage(comBusca({})));
+    expect(screen.getByRole("link", { name: "Campos" }).getAttribute("href")).toBe(
+      "/app/imoveis/campos",
+    );
+
+    comPapel("agent", true);
+    mocks.lerImoveis.mockResolvedValue({ ok: true, imoveis: [imovel("i1")] });
+    document.body.innerHTML = "";
+    render(await ImoveisPage(comBusca({})));
+    expect(screen.queryByRole("link", { name: "Campos" })).toBeNull();
+  });
+
   it("o corretor com a permissão ligada vê o botão (o banco é quem diz)", async () => {
     comPapel("agent", true);
     mocks.lerImoveis.mockResolvedValue({ ok: true, imoveis: [imovel("i1")] });

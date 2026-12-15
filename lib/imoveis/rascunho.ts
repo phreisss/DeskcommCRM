@@ -6,6 +6,7 @@
  * campo a mensagem que a API daria, sem ida ao servidor.
  */
 import { imovelSchema, mensagensDoCadastro, type ImovelDoCadastro } from "@/lib/imoveis/cadastro";
+import type { ValorDeCampo } from "@/lib/imoveis/campos";
 import { parseReaisToCents } from "@/lib/money";
 
 export interface RascunhoDoImovel {
@@ -24,7 +25,16 @@ export interface RascunhoDoImovel {
   area: string;
   link: string;
   status: string;
+  /**
+   * M03: os valores GRAVADOS dos campos personalizados, pelo id do campo. O
+   * formulário os converte para o que a pessoa edita (`rascunhoDosValores`),
+   * porque isso depende da definição de cada campo.
+   */
+  campos?: Record<string, ValorDeCampo>;
 }
+
+/** Os campos de texto do rascunho — os que viram `<input>` com `value` string. */
+export type CampoDoRascunho = Exclude<keyof RascunhoDoImovel, "campos">;
 
 export const RASCUNHO_VAZIO: RascunhoDoImovel = {
   codigo: "",
@@ -111,6 +121,7 @@ export function rascunhoDoImovel(i: {
   area_m2: number | null;
   link: string | null;
   status: string;
+  campos?: Record<string, ValorDeCampo>;
 }): RascunhoDoImovel {
   return {
     codigo: i.codigo ?? "",
@@ -131,5 +142,6 @@ export function rascunhoDoImovel(i: {
     area: texto(i.area_m2),
     link: i.link ?? "",
     status: i.status,
+    ...(i.campos ? { campos: i.campos } : {}),
   };
 }

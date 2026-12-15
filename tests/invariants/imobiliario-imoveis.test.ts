@@ -241,7 +241,18 @@ describe("imóveis — quem executa as funções", () => {
     ).toBe("t");
   });
 
+  /**
+   * A seção e toda função da migration estão no baseline. A cópia LITERAL não:
+   * a 9723 (M03) redefiniu a provisionadora e `fn_imobiliario_salvar`, e o
+   * baseline guarda só a definição final de cada uma
+   * (`tests/unit/baseline-nao-constroi-o-que-derruba.test.ts`). A cópia literal
+   * é cobrada da migration mais recente, em `imobiliario-campos.test.ts`.
+   */
   it("a migration está espelhada no baseline", () => {
-    expect(readFileSync("supabase/baseline.sql", "utf8")).toContain(m02.split("\n").slice(1).join("\n"));
+    const baseline = readFileSync("supabase/baseline.sql", "utf8");
+    expect(baseline).toContain(m02.split("\n").find((l) => l.startsWith("-- ---- imobiliário"))!);
+    for (const [, funcao] of m02.matchAll(/create or replace function (public\.\w+)\(/g)) {
+      expect(baseline).toContain(`create or replace function ${funcao}(`);
+    }
   });
 });

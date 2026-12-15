@@ -22,6 +22,8 @@ export {
   Sparkle,
   ShieldCheck,
   Gear,
+  // imobiliário (M03): a porta "Campos" da lista de imóveis
+  SlidersHorizontal,
   House,
   // admin platform
   Buildings,

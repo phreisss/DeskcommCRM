@@ -155,4 +155,89 @@ export const TEXTOS_IMOBILIARIO = {
   "Confira os campos do imóvel.": { es: "Revise los campos del inmueble." },
   "Cada imóvel tem no máximo 5 fotos.": { es: "Cada inmueble tiene como máximo 5 fotos." },
   "Escolha uma foto para enviar.": { es: "Elija una foto para subir." },
+
+  // ── M03: campos personalizados ───────────────────────────────────────────
+  // Tela de campos (app/app/imoveis/campos).
+  "Campos dos imóveis": { es: "Campos de los inmuebles" },
+  "Crie os campos que a sua imobiliária usa além dos de sempre — piscina, andar, posição do sol. Eles aparecem no cadastro e na ficha de cada imóvel.": {
+    es: "Cree los campos que su inmobiliaria usa además de los habituales — piscina, piso, orientación. Aparecen en el registro y en la ficha de cada inmueble.",
+  },
+  "Campos-base": { es: "Campos base" },
+  "Fazem parte de todo imóvel e não podem ser apagados.": {
+    es: "Forman parte de todo inmueble y no se pueden eliminar.",
+  },
+  "Campos personalizados": { es: "Campos personalizados" },
+  "A ordem aqui é a ordem no cadastro do imóvel.": {
+    es: "El orden aquí es el orden en el registro del inmueble.",
+  },
+  "Novo campo": { es: "Nuevo campo" },
+  "Nenhum campo personalizado ainda": { es: "Todavía no hay campos personalizados" },
+  "Um campo marcado como 'usar na busca' vira filtro da atendente de IA: o cliente pede piscina, ela só oferece imóvel com piscina.": {
+    es: "Un campo marcado como 'usar en la búsqueda' se vuelve filtro de la asistente de IA: el cliente pide piscina y ella solo ofrece inmuebles con piscina.",
+  },
+  "Criar campo": { es: "Crear campo" },
+  "Na busca": { es: "En la búsqueda" },
+  "Nenhum imóvel preenchido": { es: "Ningún inmueble completado" },
+  "Preenchido em": { es: "Completado en" },
+  "Subir o campo": { es: "Subir el campo" },
+  "Descer o campo": { es: "Bajar el campo" },
+  "Editar o campo": { es: "Editar el campo" },
+  "Apagar o campo": { es: "Eliminar el campo" },
+  "Nenhum imóvel tem valor neste campo.": { es: "Ningún inmueble tiene valor en este campo." },
+  "O valor dele sai de": { es: "Su valor se quita de" },
+  "Isso não se desfaz.": { es: "Esto no se puede deshacer." },
+  "Apagar campo": { es: "Eliminar campo" },
+  "Campo apagado": { es: "Campo eliminado" },
+  "Campo salvo": { es: "Campo guardado" },
+  "Campo criado": { es: "Campo creado" },
+  "Editar campo": { es: "Editar campo" },
+  "O campo aparece no cadastro e na ficha de todo imóvel.": {
+    es: "El campo aparece en el registro y en la ficha de todo inmueble.",
+  },
+  "Ex.: Piscina": { es: "Ej.: Piscina" },
+  "O tipo não muda depois de criado.": { es: "El tipo no cambia después de creado." },
+  "Uma por linha. Ex.: Manhã, Tarde": { es: "Una por línea. Ej.: Mañana, Tarde" },
+  "Usar na busca": { es: "Usar en la búsqueda" },
+  "A atendente de IA pode filtrar os imóveis por este campo.": {
+    es: "La asistente de IA puede filtrar los inmuebles por este campo.",
+  },
+  "Salvar campo": { es: "Guardar campo" },
+  // Tipos de campo (ROTULO_DO_TIPO_DE_CAMPO).
+  "Sim ou não": { es: "Sí o no" },
+  "Lista de opções": { es: "Lista de opciones" },
+  // Formulário e lista de imóveis.
+  "Outros campos": { es: "Otros campos" },
+  "Não informado": { es: "No informado" },
+  "Campos": { es: "Campos" },
+  // Mensagens dos campos (MENSAGENS_DOS_CAMPOS) e da API.
+  "Dê um nome ao campo.": { es: "Póngale un nombre al campo." },
+  "Use até 60 caracteres no nome.": { es: "Use hasta 60 caracteres en el nombre." },
+  "Escolha o tipo do campo.": { es: "Elija el tipo de campo." },
+  "Opção vazia não vale.": { es: "No se admiten opciones vacías." },
+  "Use até 60 caracteres em cada opção.": { es: "Use hasta 60 caracteres en cada opción." },
+  "Escreva pelo menos uma opção.": { es: "Escriba al menos una opción." },
+  "Use até 50 opções.": { es: "Use hasta 50 opciones." },
+  "Marque ou desmarque 'usar na busca'.": { es: "Marque o desmarque 'usar en la búsqueda'." },
+  "Esse nome já é de um campo-base.": { es: "Ese nombre ya es de un campo base." },
+  "Campo de texto não entra na busca.": { es: "Un campo de texto no entra en la búsqueda." },
+  "Cada opção aparece uma vez só.": { es: "Cada opción aparece una sola vez." },
+  "Já existe um campo com esse nome.": { es: "Ya existe un campo con ese nombre." },
+  "Use só números. Ex.: 12 ou 3,5": { es: "Use solo números. Ej.: 12 o 3,5" },
+  "Escolha uma das opções.": { es: "Elija una de las opciones." },
+  "Use até 500 caracteres.": { es: "Use hasta 500 caracteres." },
+  "Confira o campo.": { es: "Revise el campo." },
+  "Confira os campos personalizados.": { es: "Revise los campos personalizados." },
+  "Cada imobiliária tem no máximo 50 campos.": {
+    es: "Cada inmobiliaria tiene como máximo 50 campos.",
+  },
+  "Algum imóvel usa uma opção que você tirou. Troque o valor nesses imóveis antes.": {
+    es: "Algún inmueble usa una opción que usted quitó. Cambie el valor en esos inmuebles antes.",
+  },
+  "Só o gestor muda os campos dos imóveis.": {
+    es: "Solo el gestor cambia los campos de los inmuebles.",
+  },
+  "Campo não encontrado.": { es: "Campo no encontrado." },
+  "Um campo personalizado deste imóvel foi apagado. Recarregue a página e salve de novo.": {
+    es: "Se eliminó un campo personalizado de este inmueble. Recargue la página y guarde de nuevo.",
+  },
 } as const;

@@ -11,7 +11,7 @@ import { assinarFotos, cadastroLiberado, lerImoveis } from "@/lib/imoveis/servid
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { Plus } from "@/lib/ui/icons";
+import { Plus, SlidersHorizontal } from "@/lib/ui/icons";
 
 import { FiltrosDaLista } from "./_filtros";
 import { ListaDeImoveis } from "./_lista";
@@ -79,14 +79,25 @@ export default async function ImoveisPage({
             {t("Os imóveis que a imobiliária tem para vender ou alugar.")}
           </p>
         </div>
-        {podeCadastrar && total > 0 ? (
-          <Button asChild data-testid="cadastrar-imovel">
-            <Link href="/app/imoveis/novo">
-              <Plus aria-hidden className="size-4" />
-              {t("Cadastrar imóvel")}
-            </Link>
-          </Button>
-        ) : null}
+        <div className="flex flex-wrap gap-2">
+          {/* M03: a porta da tela de campos — só do gestor, como a própria tela. */}
+          {gestor ? (
+            <Button asChild variant="outline" data-testid="campos-dos-imoveis">
+              <Link href="/app/imoveis/campos">
+                <SlidersHorizontal aria-hidden className="size-4" />
+                {t("Campos")}
+              </Link>
+            </Button>
+          ) : null}
+          {podeCadastrar && total > 0 ? (
+            <Button asChild data-testid="cadastrar-imovel">
+              <Link href="/app/imoveis/novo">
+                <Plus aria-hidden className="size-4" />
+                {t("Cadastrar imóvel")}
+              </Link>
+            </Button>
+          ) : null}
+        </div>
       </header>
 
       {gestor ? <PermissaoDoCorretor ligada={corretorCadastra} /> : null}

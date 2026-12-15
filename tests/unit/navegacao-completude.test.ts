@@ -54,6 +54,8 @@ const NAV_ALLOWLIST: Record<string, string> = {
     "sub-fluxo de criação de proposta, alcançado pelo botão 'Nova proposta' em /app/proposals",
   "/app/imoveis/novo":
     "sub-fluxo de cadastrar imóvel (módulo imobiliário, M02), alcançado pelo botão «Cadastrar imóvel» na lista de Imóveis — mesma natureza do /app/hotelaria/hoteis/novo",
+  "/app/imoveis/campos":
+    "campos personalizados dos imóveis (módulo imobiliário, M03), alcançados pelo botão «Campos» na lista de Imóveis — ajuste do gestor que se faz uma vez, mesma natureza do /app/campaigns/settings; só manager+, e o registro não modela a porta por papel dentro de um módulo",
 };
 
 /**
