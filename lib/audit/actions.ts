@@ -1903,6 +1903,16 @@ export const AUDIT_ACTIONS = [
   // perfil (funil, agente, teto, proteção de envio, módulos). Só audita quando
   // houve ação; metadata leva os TIPOS das ações aplicadas.
   "imobiliario.perfil_provisionado",
+  // M02 — imóveis com fotos (`app/api/v1/imoveis/**`). O imóvel é item de
+  // `catalog_products` (resource_type), gravado por `fn_imobiliario_salvar`.
+  // `status_changed` leva o status novo na metadata; a configuração leva o
+  // valor de `corretor_cadastra`.
+  "imovel.created",
+  "imovel.updated",
+  "imovel.status_changed",
+  "imovel.photo_added",
+  "imovel.photos_updated",
+  "imobiliario.configuracao_updated",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */
