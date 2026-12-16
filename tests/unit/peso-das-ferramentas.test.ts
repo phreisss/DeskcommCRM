@@ -40,6 +40,8 @@ const BASE = "linha de base, medida quando a cerca nasceu (2026-10-31)";
 const AMIGO = "módulo amigo, fora do catálogo de quem não instalou";
 /** Módulo opcional `hotelaria` (T8 do plano da hotelaria): só entram com o módulo instalado E a empresa tendo ligado. */
 const HOTELARIA = "módulo hotelaria, fora do catálogo de quem não instalou ou não ligou (medida na criação, 2026-12-11)";
+/** Módulo opcional `imobiliario` (M05 de docs/imobiliario/tickets.md): só entra com o módulo instalado. */
+const IMOBILIARIO = "módulo imobiliário, fora do catálogo de quem não instalou (medida na criação, 2026-12-16)";
 /** Editar os assistentes de IA pelo ChatGPT: só admin, nunca montadas no turno do agente. */
 const EDITAR_ASSISTENTES = "editar assistentes (só admin, por aplicativo conectado); nunca montada no turno do agente";
 
@@ -235,6 +237,7 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
   "schedule_followup (com negócio)": { tokens: 314, motivo: BASE },
   "crm_hotelaria_reservas_do_hospede": { tokens: 272, motivo: HOTELARIA },
   "crm_hotelaria_disponibilidade": { tokens: 357, motivo: HOTELARIA },
+  "crm_buscar_imoveis": { tokens: 348, motivo: IMOBILIARIO },
   "crm_amigo_attendance_cancel": { tokens: 312, motivo: AMIGO },
   "crm_amigo_attendance_create": { tokens: 460, motivo: AMIGO },
   "crm_amigo_attendance_reschedule": { tokens: 595, motivo: AMIGO },
@@ -361,7 +364,10 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
 // +105 em `crm_get_lead_attachment` (o link curto, quando entregar o arquivo e
 // o aviso de que ele expira). MEDIDO pelo próprio teste nesta árvore, não
 // somado à mão: 51404.
-const TETO_TOTAL = 51404;
+// +348 de `crm_buscar_imoveis` (M05 do módulo imobiliário), que só entra no catálogo
+// com o módulo `imobiliario` instalado. MEDIDO pelo próprio teste nesta árvore (o
+// total impresso na falha foi 51752), não somado à mão: 51752 = 51404 + 348.
+const TETO_TOTAL = 51752;
 
 const VARIANTE = "schedule_followup (com negócio)";
 

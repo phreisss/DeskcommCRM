@@ -343,6 +343,13 @@ const PROVA_DE_MODULO: Record<string, { readonly arquivo: string; readonly razao
       "organização mesmo na escrita do servidor; a lista só aceita as opções cadastradas pela " +
       "sessão e pela função; anon não lê.",
   },
+  imoveis_buscas: {
+    arquivo: "tests/invariants/imobiliario-busca-da-lia.test.ts",
+    razao:
+      "JWT real: o corretor da imobiliária A lê as buscas da A e nenhuma da B, mesmo com as duas " +
+      "gravadas; ninguém grava busca pela sessão (insert de authenticated = 42501), só a ferramenta " +
+      "no servidor; e a ferramenta, com o mesmo pedido, nunca devolve imóvel da outra imobiliária.",
+  },
 };
 
 /* ── probe 1: a varredura de RLS, copiada do irmão (rls-completude-varredura.test.ts) ── */
