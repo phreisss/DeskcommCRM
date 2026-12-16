@@ -22,12 +22,26 @@ import type {
   StatusDoImovel,
   TipoDeImovel,
 } from "@/lib/imoveis/cadastro";
+import {
+  ehMensagemDosCampos,
+  MENSAGENS_DOS_CAMPOS,
+  TETO_DE_CAMPOS,
+  type CampoPersonalizado,
+  type ValorDeCampo,
+} from "@/lib/imoveis/campos";
 import { createAdminClient } from "@/lib/supabase/admin";
 
-/** As colunas da leitura: o detalhe, com o item do catálogo embutido pela FK. */
+/**
+ * As colunas da leitura: o detalhe, com o item do catálogo embutido pela FK e
+ * os valores dos campos personalizados (M03) pela FK de `imoveis_valores`.
+ */
 export const COLUNAS_DO_IMOVEL =
   "product_id, finalidade, tipo, cidade, bairro, condominio_cents, quartos, suites, vagas, area_m2, link, status, updated_at, " +
-  "catalog_products!inner(codigo, nome, descricao, preco_cents, moeda, fotos)";
+  "catalog_products!inner(codigo, nome, descricao, preco_cents, moeda, fotos), " +
+  "imoveis_valores(campo_id, valor_bool, valor_numero, valor_texto)";
+
+/** As colunas de um campo personalizado (M03). */
+export const COLUNAS_DO_CAMPO = "id, nome, tipo, opcoes, usar_na_busca, posicao";
 
 /** Teto da lista: uma imobiliária cabe em memória, e os filtros são puros (`filtros.ts`). */
 export const TETO_DA_LISTA = 1000;
@@ -52,6 +66,15 @@ export interface Imovel {
   link: string | null;
   status: StatusDoImovel;
   updated_at: string;
+  /** Valor de cada campo personalizado preenchido, pelo id do campo (M03). */
+  campos: Record<string, ValorDeCampo>;
+}
+
+interface ValorDoBanco {
+  campo_id: string;
+  valor_bool: boolean | null;
+  valor_numero: number | string | null;
+  valor_texto: string | null;
 }
 
 interface LinhaDoBanco {
@@ -76,9 +99,21 @@ interface LinhaDoBanco {
     moeda: string;
     fotos: string[] | null;
   } | null;
+  imoveis_valores?: ValorDoBanco[] | null;
 }
 
 const numeroOuNulo = (v: number | string | null) => (v === null ? null : Number(v));
+
+/** Cada linha de `imoveis_valores` guarda o valor numa coluna só — a do tipo do campo. */
+function valoresDoBanco(linhas: readonly ValorDoBanco[] | null | undefined): Record<string, ValorDeCampo> {
+  const saida: Record<string, ValorDeCampo> = {};
+  for (const v of linhas ?? []) {
+    if (v.valor_bool !== null) saida[v.campo_id] = v.valor_bool;
+    else if (v.valor_numero !== null) saida[v.campo_id] = Number(v.valor_numero);
+    else if (v.valor_texto !== null) saida[v.campo_id] = v.valor_texto;
+  }
+  return saida;
+}
 
 /** Uma linha do banco (detalhe + item embutido) vira o imóvel da API e da tela. */
 export function achatarImovel(linha: LinhaDoBanco): Imovel {
@@ -103,7 +138,54 @@ export function achatarImovel(linha: LinhaDoBanco): Imovel {
     link: linha.link,
     status: linha.status,
     updated_at: linha.updated_at,
+    campos: valoresDoBanco(linha.imoveis_valores),
   };
+}
+
+/** Os campos personalizados da organização, na ordem que o gestor definiu (M03). */
+export async function lerCampos(
+  db: SupabaseClient,
+  orgId: string,
+): Promise<{ ok: true; campos: CampoPersonalizado[] } | { ok: false; codigo: string | undefined }> {
+  const { data, error } = await db
+    .from("imoveis_campos")
+    .select(COLUNAS_DO_CAMPO)
+    .eq("organization_id", orgId)
+    .order("posicao", { ascending: true })
+    .limit(TETO_DE_CAMPOS);
+  if (error) return { ok: false, codigo: (error as { code?: string }).code };
+  return { ok: true, campos: (data ?? []) as CampoPersonalizado[] };
+}
+
+/** Em quantos imóveis cada campo está preenchido — o aviso de "apagar" diz quantos perdem o valor. */
+export async function contarUsoDosCampos(
+  db: SupabaseClient,
+  orgId: string,
+  campos: readonly CampoPersonalizado[],
+): Promise<Record<string, number>> {
+  // Uma contagem por campo (≤ 50), e não a leitura de todas as linhas: o
+  // PostgREST corta a resposta no teto de linhas, e a contagem sairia menor.
+  const contagens = await Promise.all(
+    campos.map(async (c) => {
+      const { count } = await contarValores(db, orgId, c.id);
+      return [c.id, count] as const;
+    }),
+  );
+  return Object.fromEntries(contagens);
+}
+
+/** Quantos imóveis têm valor neste campo. */
+export async function contarValores(
+  db: SupabaseClient,
+  orgId: string,
+  campoId: string,
+): Promise<{ count: number }> {
+  const { count } = await db
+    .from("imoveis_valores")
+    .select("campo_id", { count: "exact", head: true })
+    .eq("organization_id", orgId)
+    .eq("campo_id", campoId);
+  return { count: count ?? 0 };
 }
 
 /**
@@ -171,6 +253,8 @@ export function separarCadastro(dados: ImovelDoCadastro): {
       area_m2: dados.area_m2 ?? null,
       link: dados.link ?? null,
       status: dados.status,
+      // Sem a chave, a função do banco deixa os valores como estão (M03).
+      ...(dados.campos === undefined ? {} : { campos: dados.campos }),
     },
   };
 }
@@ -197,6 +281,21 @@ export function respostaDoErroDoBanco(
     return fail("conflict", t("Já existe um imóvel ou produto com esse código."), 409, {
       requestId,
       details: { codigo: t("Já existe um imóvel ou produto com esse código.") },
+    });
+  }
+  // M03: os valores dos campos personalizados.
+  if (error.code === "22023") {
+    return fail(
+      "validation_failed",
+      t("Um campo personalizado deste imóvel foi apagado. Recarregue a página e salve de novo."),
+      422,
+      { requestId },
+    );
+  }
+  if (error.code === "23514" && mensagem.includes("imovel_valor_fora_da_lista")) {
+    return fail("validation_failed", t("Escolha uma das opções."), 422, {
+      requestId,
+      details: { _: t("Escolha uma das opções.") },
     });
   }
   if (error.code === "23502" || error.code === "23514" || error.code === "22P02") {
@@ -229,4 +328,45 @@ export async function assinarFotos(
     if (a.path && a.signedUrl) urls[a.path] = a.signedUrl;
   }
   return urls;
+}
+
+/**
+ * As mensagens de validação no idioma de quem pediu. Só as do conjunto fechado
+ * (`MENSAGENS_DOS_CAMPOS`) passam pela tradução; o resto sai como veio.
+ */
+export function traduzirDetalhes(
+  detalhes: Record<string, string>,
+  t: (texto: string) => string,
+): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(detalhes).map(([k, v]) => [
+      k,
+      ehMensagemDosCampos(v) ? t(MENSAGENS_DOS_CAMPOS[v]) : v,
+    ]),
+  );
+}
+
+/** A recusa do banco na escrita de um campo vira a mensagem do campo certo. */
+export function respostaDoErroDoCampo(
+  error: { code?: string; message?: string } | null,
+  requestId: string,
+  t: (texto: string) => string,
+): Response {
+  if (error?.code === "23505") {
+    return fail("conflict", t("Já existe um campo com esse nome."), 409, {
+      requestId,
+      details: { nome: t("Já existe um campo com esse nome.") },
+    });
+  }
+  if (error?.code === "23514" && (error.message ?? "").includes("imovel_campo_opcao_em_uso")) {
+    const msg = t("Algum imóvel usa uma opção que você tirou. Troque o valor nesses imóveis antes.");
+    return fail("conflict", msg, 409, { requestId, details: { opcoes: msg } });
+  }
+  if (error?.code === "42501") {
+    return fail("forbidden_role", t("Só o gestor muda os campos dos imóveis."), 403, { requestId });
+  }
+  if (error?.code === "23514" || error?.code === "23502") {
+    return fail("validation_failed", t("Confira o campo."), 422, { requestId });
+  }
+  return fail("internal_error", "Erro ao salvar o campo.", 500, { requestId });
 }

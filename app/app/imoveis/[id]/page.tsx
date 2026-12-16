@@ -8,7 +8,14 @@ import { traduzir } from "@/lib/i18n/dicionario";
 import { ROTULO_DA_FINALIDADE, ROTULO_DO_STATUS, ROTULO_DO_TIPO } from "@/lib/imoveis/cadastro";
 import { UUID } from "@/lib/imoveis/portao";
 import { rascunhoDoImovel } from "@/lib/imoveis/rascunho";
-import { assinarFotos, cadastroLiberado, lerImoveis, type Imovel } from "@/lib/imoveis/servidor";
+import { textoDoValor, type CampoPersonalizado } from "@/lib/imoveis/campos";
+import {
+  assinarFotos,
+  cadastroLiberado,
+  lerCampos,
+  lerImoveis,
+  type Imovel,
+} from "@/lib/imoveis/servidor";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import { formatCents } from "@/lib/money";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -33,10 +40,16 @@ export default async function ImovelPage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   if (!UUID.test(id)) notFound();
 
-  const lidos = await lerImoveis(await createClient(), org.orgId, id);
+  const supabase = await createClient();
+  const lidos = await lerImoveis(supabase, org.orgId, id);
   if (!lidos.ok) throw new Error(`Não consegui ler o imóvel (${lidos.codigo ?? "sem código"}).`);
   const imovel = lidos.imoveis[0];
   if (!imovel) notFound();
+  const lidosOsCampos = await lerCampos(supabase, org.orgId);
+  if (!lidosOsCampos.ok) {
+    throw new Error(`Não consegui ler os campos (${lidosOsCampos.codigo ?? "sem código"}).`);
+  }
+  const campos = lidosOsCampos.campos;
 
   const t = (texto: string) => traduzir(texto, user.idioma);
   const podeEditar = await cadastroLiberado(org.orgId, user.id);
@@ -80,11 +93,15 @@ export default async function ImovelPage({ params }: { params: Promise<{ id: str
         <>
           <FotosDoImovel id={imovel.id} nome={imovel.nome} fotos={imovel.fotos} urls={urls} />
           <div className="border-t pt-8">
-            <FormularioDoImovel id={imovel.id} inicial={rascunhoDoImovel(imovel)} />
+            <FormularioDoImovel
+              id={imovel.id}
+              inicial={rascunhoDoImovel(imovel)}
+              campos={campos}
+            />
           </div>
         </>
       ) : (
-        <FichaDoImovel imovel={imovel} urls={urls} t={t} />
+        <FichaDoImovel imovel={imovel} campos={campos} urls={urls} t={t} />
       )}
     </div>
   );
@@ -92,13 +109,23 @@ export default async function ImovelPage({ params }: { params: Promise<{ id: str
 
 function FichaDoImovel({
   imovel,
+  campos,
   urls,
   t,
 }: {
   imovel: Imovel;
+  campos: readonly CampoPersonalizado[];
   urls: Record<string, string>;
   t: (texto: string) => string;
 }) {
+  // M03: os campos personalizados preenchidos, na ordem do gestor. "Sim"/"Não"
+  // passam pela tradução; número, opção e texto saem como foram gravados.
+  const personalizados = campos.flatMap((c) => {
+    const valor = imovel.campos[c.id];
+    if (valor === undefined) return [];
+    const texto = c.tipo === "sim_nao" ? t(valor === true ? "Sim" : "Não") : textoDoValor(c, valor);
+    return [[c.nome, texto] as const];
+  });
   const linhas: Array<[string, string | null]> = [
     [t("Bairro"), imovel.bairro],
     [t("Quartos"), imovel.quartos === null ? null : String(imovel.quartos)],
@@ -137,6 +164,12 @@ function FichaDoImovel({
               <dd className="text-sm tabular-nums">{valor}</dd>
             </div>
           ))}
+        {personalizados.map(([rotulo, valor]) => (
+          <div key={`campo-${rotulo}`} data-testid="valor-personalizado">
+            <dt className="text-xs text-text-muted">{rotulo}</dt>
+            <dd className="text-sm">{valor}</dd>
+          </div>
+        ))}
       </dl>
       {imovel.descricao ? (
         <p className="max-w-[70ch] text-sm whitespace-pre-line">{imovel.descricao}</p>

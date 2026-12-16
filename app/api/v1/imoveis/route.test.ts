@@ -214,6 +214,41 @@ describe("POST /api/v1/imoveis — cadastrar", () => {
     expect(m.rpc).not.toHaveBeenCalled();
   });
 
+  it("M03: os valores dos campos personalizados seguem para o banco dentro do detalhe", async () => {
+    const { POST } = await import("./route");
+    const campos = { [IMOVEL]: true, "77777777-7777-4777-8777-777777777777": 12 };
+
+    const r = await POST(pedido("/api/v1/imoveis", "POST", { ...CADASTRO, campos }));
+
+    expect(r.status).toBe(201);
+    expect(m.rpc).toHaveBeenCalledWith(
+      "fn_imobiliario_salvar",
+      expect.objectContaining({ p_detalhe: expect.objectContaining({ campos }) }),
+    );
+  });
+
+  it("M03: sem `campos` no corpo, o detalhe vai sem a chave (o banco mantém os valores)", async () => {
+    const { POST } = await import("./route");
+
+    await POST(pedido("/api/v1/imoveis", "POST", CADASTRO));
+
+    const args = m.rpc.mock.calls[0]![1] as { p_detalhe: Record<string, unknown> };
+    expect(args.p_detalhe).not.toHaveProperty("campos");
+  });
+
+  it("M03: campo apagado enquanto a pessoa editava — o banco diz 22023 e a rota responde 422", async () => {
+    m.rpc.mockResolvedValue({
+      data: null,
+      error: { code: "22023", message: "imovel_campo_nao_encontrado" },
+    });
+    const { POST } = await import("./route");
+
+    const r = await POST(pedido("/api/v1/imoveis", "POST", { ...CADASTRO, campos: { x: 1 } }));
+
+    expect(r.status).toBe(422);
+    expect((await r.json()).error.message).toMatch(/Recarregue a página/);
+  });
+
   it("código repetido: 409 nomeando o campo", async () => {
     m.rpc.mockResolvedValue({ data: null, error: { code: "23505", message: "duplicate" } });
     const { POST } = await import("./route");

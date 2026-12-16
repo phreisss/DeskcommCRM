@@ -1913,6 +1913,12 @@ export const AUDIT_ACTIONS = [
   "imovel.photo_added",
   "imovel.photos_updated",
   "imobiliario.configuracao_updated",
+  // Campos personalizados de imóvel (M03): resource_type `imoveis_campos`.
+  // `campo_deleted` leva na metadata quantos valores de imóvel saíram junto.
+  "imovel.campo_created",
+  "imovel.campo_updated",
+  "imovel.campo_deleted",
+  "imovel.campos_reordered",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

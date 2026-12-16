@@ -4,9 +4,10 @@ import { notFound, redirect } from "next/navigation";
 
 import { requireAuth, resolveActiveOrg } from "@/lib/auth/server";
 import { traduzir } from "@/lib/i18n/dicionario";
-import { cadastroLiberado } from "@/lib/imoveis/servidor";
+import { cadastroLiberado, lerCampos } from "@/lib/imoveis/servidor";
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import { CaretLeft } from "@/lib/ui/icons";
 
 import { FormularioDoImovel } from "../_formulario";
@@ -26,6 +27,8 @@ export default async function NovoImovelPage() {
   if (!(await cadastroLiberado(org.orgId, user.id))) redirect("/app/imoveis");
 
   const t = (texto: string) => traduzir(texto, user.idioma);
+  const lidos = await lerCampos(await createClient(), org.orgId);
+  if (!lidos.ok) throw new Error(`Não consegui ler os campos (${lidos.codigo ?? "sem código"}).`);
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       <div>
@@ -41,7 +44,7 @@ export default async function NovoImovelPage() {
           {t("Preencha o básico agora. As fotos entram na próxima tela.")}
         </p>
       </div>
-      <FormularioDoImovel />
+      <FormularioDoImovel campos={lidos.campos} />
     </div>
   );
 }
