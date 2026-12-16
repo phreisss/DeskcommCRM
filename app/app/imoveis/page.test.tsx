@@ -1,14 +1,14 @@
 /**
- * A TELA DE IMÓVEIS (M01) — o portão do módulo e o estado vazio.
+ * A TELA DE IMÓVEIS (M01 a porta, M02 a lista).
  *
- * Sem o módulo `imobiliario` instalado a tela não existe (404), como as telas
- * irmãs de módulo. Instalado, a imobiliária sem imóveis vê o estado vazio: o
- * gestor com a chamada para cadastrar o primeiro imóvel; o corretor, que não
- * cadastra (RLS de `imoveis_detalhes`: escrita de manager para cima), vê onde os
- * imóveis vão aparecer, sem botão que daria em recusa.
+ * Sem o módulo `imobiliario` instalado a tela não existe (404). Instalado:
+ * a imobiliária sem imóveis vê o estado vazio; com imóveis, a lista com a capa
+ * e os filtros da URL. O botão de cadastrar segue o BANCO
+ * (`fn_imobiliario_pode_cadastrar`), não o papel; o interruptor da permissão
+ * do corretor só aparece para o gestor.
  *
  * A medida em 360 px e no computador é pela tela, com o navegador
- * (evidence/m01-modulo-imobiliario/).
+ * (evidence/m02-imoveis-com-fotos/).
  */
 import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +17,10 @@ const mocks = vi.hoisted(() => ({
   requireAuth: vi.fn(),
   resolveActiveOrg: vi.fn(),
   moduloLigado: vi.fn(),
+  cadastroLiberado: vi.fn(),
+  lerImoveis: vi.fn(),
+  assinarFotos: vi.fn(),
+  push: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/server", () => ({
@@ -25,6 +29,22 @@ vi.mock("@/lib/auth/server", () => ({
 }));
 vi.mock("@/lib/instalacao/modulos", () => ({ moduloLigado: mocks.moduloLigado }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({}) }));
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({ data: { corretor_cadastra: true }, error: null }),
+        }),
+      }),
+    }),
+  }),
+}));
+vi.mock("@/lib/imoveis/servidor", () => ({
+  cadastroLiberado: mocks.cadastroLiberado,
+  lerImoveis: mocks.lerImoveis,
+  assinarFotos: mocks.assinarFotos,
+}));
 vi.mock("next/navigation", () => ({
   notFound: () => {
     throw new Error("NEXT_NOT_FOUND");
@@ -32,34 +52,71 @@ vi.mock("next/navigation", () => ({
   redirect: (to: string) => {
     throw new Error(`NEXT_REDIRECT ${to}`);
   },
+  useRouter: () => ({ push: mocks.push, refresh: vi.fn() }),
 }));
 
 import ImoveisPage from "./page";
 
 const ORG = "1a000000-0000-4000-8000-0000000000a1";
+const CAPA = `${ORG}/i1/capa.jpg`;
 
-function comPapel(role: "admin" | "manager" | "agent" | "viewer") {
-  mocks.requireAuth.mockResolvedValue({ idioma: "pt-BR", is_platform_admin: false, support: null });
-  mocks.resolveActiveOrg.mockResolvedValue({ orgId: ORG, role });
+function imovel(id: string, extra: Record<string, unknown> = {}) {
+  return {
+    id,
+    codigo: `IMV-${id}`,
+    nome: `Casa ${id}`,
+    descricao: null,
+    preco_cents: 45_000_000,
+    moeda: "BRL",
+    fotos: [] as string[],
+    finalidade: "venda",
+    tipo: "casa",
+    cidade: "Gravataí",
+    bairro: "Centro",
+    condominio_cents: null,
+    quartos: 3,
+    suites: 1,
+    vagas: 2,
+    area_m2: 140,
+    link: null,
+    status: "disponivel",
+    updated_at: "2026-12-15T10:00:00Z",
+    ...extra,
+  };
 }
+
+function comPapel(role: "admin" | "manager" | "agent" | "viewer", liberado: boolean) {
+  mocks.requireAuth.mockResolvedValue({
+    id: "u1",
+    idioma: "pt-BR",
+    is_platform_admin: false,
+    support: null,
+  });
+  mocks.resolveActiveOrg.mockResolvedValue({ orgId: ORG, role });
+  mocks.cadastroLiberado.mockResolvedValue(liberado);
+}
+
+const comBusca = (q: Record<string, string>) => ({ searchParams: Promise.resolve(q) });
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.moduloLigado.mockResolvedValue(true);
+  mocks.lerImoveis.mockResolvedValue({ ok: true, imoveis: [] });
+  mocks.assinarFotos.mockResolvedValue({});
 });
 
 describe("tela de Imóveis", () => {
   it("sem o módulo imobiliário instalado, a tela não existe (404)", async () => {
-    comPapel("manager");
+    comPapel("manager", true);
     mocks.moduloLigado.mockResolvedValue(false);
 
-    await expect(ImoveisPage()).rejects.toThrow("NEXT_NOT_FOUND");
+    await expect(ImoveisPage(comBusca({}))).rejects.toThrow("NEXT_NOT_FOUND");
     expect(mocks.moduloLigado).toHaveBeenCalledWith(expect.anything(), "imobiliario");
   });
 
   it("o gestor sem imóveis vê o estado vazio com a chamada para cadastrar o primeiro", async () => {
-    comPapel("manager");
-    render(await ImoveisPage());
+    comPapel("manager", true);
+    render(await ImoveisPage(comBusca({})));
 
     expect(screen.getByRole("heading", { level: 1, name: "Imóveis" })).toBeTruthy();
     expect(screen.getByText("Nenhum imóvel cadastrado ainda")).toBeTruthy();
@@ -67,12 +124,69 @@ describe("tela de Imóveis", () => {
     expect(cta.getAttribute("href")).toBe("/app/imoveis/novo");
   });
 
-  it("o corretor sem imóveis vê onde eles vão aparecer, sem botão de cadastrar", async () => {
-    comPapel("agent");
-    render(await ImoveisPage());
+  it("o corretor sem a permissão: sem botão de cadastrar e sem o interruptor", async () => {
+    comPapel("agent", false);
+    mocks.lerImoveis.mockResolvedValue({ ok: true, imoveis: [imovel("i1")] });
+    render(await ImoveisPage(comBusca({})));
 
-    expect(screen.getByText("Nenhum imóvel cadastrado ainda")).toBeTruthy();
-    expect(screen.getByText(/Quando o gestor cadastrar os imóveis/)).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Cadastrar o primeiro imóvel" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Cadastrar imóvel" })).toBeNull();
+    expect(screen.queryByText("Corretores podem cadastrar imóveis")).toBeNull();
+  });
+
+  it("o corretor com a permissão ligada vê o botão (o banco é quem diz)", async () => {
+    comPapel("agent", true);
+    mocks.lerImoveis.mockResolvedValue({ ok: true, imoveis: [imovel("i1")] });
+    render(await ImoveisPage(comBusca({})));
+
+    expect(screen.getByRole("link", { name: "Cadastrar imóvel" }).getAttribute("href")).toBe(
+      "/app/imoveis/novo",
+    );
+  });
+
+  it("o gestor vê o interruptor da permissão do corretor, com o valor gravado", async () => {
+    comPapel("manager", true);
+    render(await ImoveisPage(comBusca({})));
+
+    const chave = screen.getByRole("switch", { name: "Corretores podem cadastrar imóveis" });
+    expect(chave.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("a lista mostra a primeira foto como capa e o preço em reais", async () => {
+    comPapel("manager", true);
+    mocks.lerImoveis.mockResolvedValue({
+      ok: true,
+      imoveis: [imovel("i1", { fotos: [CAPA, `${ORG}/i1/b.jpg`] })],
+    });
+    mocks.assinarFotos.mockResolvedValue({ [CAPA]: "https://storage/capa-assinada" });
+    render(await ImoveisPage(comBusca({})));
+
+    expect(screen.getByTestId("capa-do-imovel").getAttribute("src")).toBe(
+      "https://storage/capa-assinada",
+    );
+    expect(screen.getByText(/R\$\s?450\.000,00/)).toBeTruthy();
+  });
+
+  it("o filtro 'disponíveis' tira o vendido da lista", async () => {
+    comPapel("manager", true);
+    mocks.lerImoveis.mockResolvedValue({
+      ok: true,
+      imoveis: [imovel("i1"), imovel("i2", { nome: "Apto vendido", status: "vendido" })],
+    });
+    render(await ImoveisPage(comBusca({ status: "disponivel" })));
+
+    expect(screen.getAllByTestId("imovel-da-lista")).toHaveLength(1);
+    expect(screen.queryByText("Apto vendido")).toBeNull();
+    expect(screen.getByText("1 de 2 imóveis")).toBeTruthy();
+  });
+
+  it("filtro sem resultado: diz isso e oferece ver todos", async () => {
+    comPapel("manager", true);
+    mocks.lerImoveis.mockResolvedValue({ ok: true, imoveis: [imovel("i1")] });
+    render(await ImoveisPage(comBusca({ cidade: "Canoas" })));
+
+    expect(screen.getByText("Nenhum imóvel com esses filtros")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ver todos" }).getAttribute("href")).toBe(
+      "/app/imoveis",
+    );
   });
 });

@@ -321,6 +321,14 @@ const PROVA_DE_MODULO: Record<string, { readonly arquivo: string; readonly razao
       "manager de A não escreve com o organization_id da B nem no imóvel da B; e o gatilho de " +
       "vínculo recusa item do catálogo de outra organização mesmo na escrita do servidor.",
   },
+  imobiliario_configuracoes: {
+    arquivo: "tests/invariants/imobiliario-imoveis.test.ts",
+    razao:
+      "JWT real: a configuração da imobiliária A é lida por quem é da A e por ninguém da B; só o " +
+      "manager liga \"corretor pode cadastrar\" (corretor e leitor não inserem nem atualizam); " +
+      "desligada, o banco recusa o corretor pela função e pela sessão; ligada, aceita; e reinstalar " +
+      "o módulo mantém a configuração.",
+  },
 };
 
 /* ── probe 1: a varredura de RLS, copiada do irmão (rls-completude-varredura.test.ts) ── */
