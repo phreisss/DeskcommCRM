@@ -166,6 +166,18 @@ describe("o resumo ao corretor", () => {
     expect(rows).toEqual([{ corretor_user_id: corretor, canal_session_id: canalClientes, resumo_enviado_em: AGORA }]);
   });
 
+  it("M07: depois do envio, agenda a conferência do 'ok' do corretor", async () => {
+    const { id, evento } = await encaminhamento();
+
+    await enviarResumoAoCorretor(deps(), evento);
+
+    const { rows } = await pool.query(
+      "select count(*)::int as n from event_log where organization_id=$1 and event_type='imobiliario.prazo_do_ok' and entity_id=$2",
+      [a, id],
+    );
+    expect(rows).toEqual([{ n: 1 }]);
+  });
+
   it("com o segundo número configurado pelo gestor, o resumo sai por ele", async () => {
     await pool.query("insert into imobiliario_configuracoes(organization_id,canal_do_resumo_id) values($1,$2)", [a, canalAvisos]);
     const { evento } = await encaminhamento();

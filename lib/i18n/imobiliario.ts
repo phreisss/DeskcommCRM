@@ -252,4 +252,19 @@ export const TEXTOS_IMOBILIARIO = {
   "O resumo sai pelo número": { es: "El resumen sale por el número" },
   "Número sem nome": { es: "Número sin nombre" },
   "Esse número não é desta empresa.": { es: "Ese número no es de esta empresa." },
+  // M07 — o repasse sem o "ok" do corretor.
+  "Repassar o cliente quando o corretor não confirmar": { es: "Derivar al cliente cuando el corredor no confirme" },
+  'O corretor confirma respondendo "ok" ao resumo. Sem resposta no prazo, o cliente vai ao próximo do rodízio e você é avisado na Central.': {
+    es: 'El corredor confirma respondiendo "ok" al resumen. Sin respuesta en el plazo, el cliente pasa al siguiente de la rotación y recibes un aviso en la Central.',
+  },
+  "Prazo para o ok, em minutos": { es: "Plazo para el ok, en minutos" },
+  "Prazo para o ok": { es: "Plazo para el ok" },
+  "Conta só o horário comercial (segunda a sábado, 8h às 20h).": {
+    es: "Cuenta solo el horario comercial (lunes a sábado, de 8 a 20 h).",
+  },
+  "Use um número inteiro de 5 a 240.": { es: "Usa un número entero de 5 a 240." },
+  "Repasse ligado: sem o ok no prazo, o cliente vai ao próximo corretor": {
+    es: "Derivación activada: sin el ok en el plazo, el cliente pasa al siguiente corredor",
+  },
+  "Repasse desligado": { es: "Derivación desactivada" },
 } as const;

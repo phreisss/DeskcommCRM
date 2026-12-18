@@ -62,6 +62,7 @@ import {
   type ChatIdentidade,
 } from "@/lib/escalacao/numero-interno-de-aviso";
 import { consumirRespostaDoSuporteNoWhatsApp } from "@/lib/escalacao/resposta-whatsapp-ao-caso";
+import { consumirConfirmacaoDoCorretor } from "@/lib/imoveis/confirmacao-do-corretor";
 import { pularPausaDaProspeccaoSemResposta } from "@/lib/prospecting/pausa-antes-da-resposta";
 import { MOTIVO_PAUSA_PULADA_MENSAGEM_DO_APARELHO_IGNORADA } from "@/lib/channels/mensagens-do-aparelho-ignoradas";
 import { aparelhoIgnoraEstaMensagem } from "@/lib/channels/mensagens-do-aparelho-ignoradas-do-canal";
@@ -1315,6 +1316,17 @@ async function handleInbound(
   // contato, conversa e uma "conversa do suporte" na fila de um atendente — e o
   // "cancelar" que alguém da equipe digitasse bloquearia esse contato.
   // Resposta citando o aviso de caso (#5257): o id citado casa com a entrega.
+  // O "ok" do corretor ao resumo do módulo imobiliário (M07): pela mesma razão,
+  // antes do contato. Só consome "ok" vindo do número que recebeu um resumo
+  // pendente; o resto segue abaixo, como sempre.
+  if (await consumirConfirmacaoDoCorretor(admin, {
+    organizationId: session.organization_id,
+    channelSessionId: session.id,
+    identidade: identidadeDoRemetente(p, parsed),
+    texto,
+  })) {
+    return;
+  }
   const citacaoDoAviso = citacaoDoPayload(p);
   if (await consumirRespostaDoSuporteNoWhatsApp(admin, {
     organizationId: session.organization_id,

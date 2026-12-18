@@ -17,6 +17,7 @@ import { FiltrosDaLista } from "./_filtros";
 import { ListaDeImoveis } from "./_lista";
 import { PermissaoDoCorretor } from "./_permissao";
 import { NumeroDoResumo, type NumeroOferecido } from "./_numero-do-resumo";
+import { RepasseDoCorretor } from "./_repasse";
 import { listSelectableChannels } from "@/lib/channels/selectable";
 import { ImoveisVazio } from "./_vazio";
 
@@ -62,16 +63,26 @@ export default async function ImoveisPage({
 
   let corretorCadastra = false;
   let canalDoResumo: string | null = null;
+  let repasseLigado = false;
+  let prazoDoOk = 15;
   let numeros: NumeroOferecido[] = [];
   if (gestor) {
     const { data } = await supabase
       .from("imobiliario_configuracoes")
-      .select("corretor_cadastra, canal_do_resumo_id")
+      .select("corretor_cadastra, canal_do_resumo_id, repasse_ligado, prazo_do_ok_minutos")
       .eq("organization_id", org.orgId)
       .maybeSingle();
-    const config = data as { corretor_cadastra?: boolean; canal_do_resumo_id?: string | null } | null;
+    const config = data as {
+      corretor_cadastra?: boolean;
+      canal_do_resumo_id?: string | null;
+      repasse_ligado?: boolean;
+      prazo_do_ok_minutos?: number;
+    } | null;
     corretorCadastra = config?.corretor_cadastra === true;
     canalDoResumo = config?.canal_do_resumo_id ?? null;
+    // M07: sem linha de configuração, vale o padrão do banco (desligado, 15 min).
+    repasseLigado = config?.repasse_ligado === true;
+    prazoDoOk = config?.prazo_do_ok_minutos ?? 15;
     // Só números que mandam texto livre: o resumo não cabe num modelo aprovado.
     // Falhar a leitura dos números não derruba a tela de imóveis: o seletor some.
     numeros = await listSelectableChannels(supabase, org.orgId)
@@ -121,6 +132,7 @@ export default async function ImoveisPage({
         <div className="flex flex-col gap-2">
           <PermissaoDoCorretor ligada={corretorCadastra} />
           {mostraNumeroDoResumo ? <NumeroDoResumo numeros={numeros} atual={canalDoResumo} /> : null}
+          <RepasseDoCorretor ligado={repasseLigado} prazo={prazoDoOk} />
         </div>
       ) : null}
 

@@ -224,11 +224,14 @@ describe("crm_encaminhar_ao_corretor", () => {
 });
 
 describe("migration 9725", () => {
-  it("está espelhada no baseline, inteira (é a definição final da provisionadora do módulo)", () => {
+  it("está espelhada no baseline (a provisionadora e o reaplicar finais moram no espelho da 9726, M07)", () => {
     const nome = readdirSync("supabase/migrations").find((f) => f.endsWith("_9725_imoveis_encaminhamentos.sql"));
-    const m06 = readFileSync(`supabase/migrations/${nome}`, "utf8");
+    const corpo = readFileSync(`supabase/migrations/${nome}`, "utf8").split("\n").slice(1).join("\n");
+    const provisionadora = corpo.indexOf("-- ── A provisionadora, agora com o encaminhamento");
+    expect(provisionadora).toBeGreaterThan(0);
 
-    expect(readFileSync("supabase/baseline.sql", "utf8")).toContain(m06.split("\n").slice(1).join("\n").trimEnd());
+    // Os gatilhos do encaminhamento e da configuração seguem no espelho da 9725, inteiros.
+    expect(readFileSync("supabase/baseline.sql", "utf8")).toContain(corpo.slice(0, provisionadora).trimEnd());
   });
 });
 

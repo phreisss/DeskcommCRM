@@ -94123,10 +94123,18 @@ begin
 end $f$;
 revoke execute on function public.fn_imobiliario_conferir_configuracao() from public, anon, authenticated, service_role;
 
--- ── A provisionadora, agora com o encaminhamento ao corretor ───────────────
--- Igual à da 9724, mais `imoveis_encaminhamentos` e o número que envia o
--- resumo (`imobiliario_configuracoes.canal_do_resumo_id`). Mesmas três regras
--- da D4 da 9718. Tudo idempotente: reinstalar não apaga nada.
+-- A provisionadora e o reaplicar da 9725 foram substituídos pelos da 9726 (M07),
+-- logo abaixo: o baseline guarda uma definição só da provisionadora do módulo.
+
+-- Espelho de supabase/migrations/20261218120000_9726_imoveis_confirmacao_do_corretor.sql.
+
+-- ---- imobiliário: a confirmação do corretor e o repasse (migration 9726, M07) ----
+
+-- ── A provisionadora, agora com a confirmação do corretor ──────────────────
+-- Igual à da 9725, mais a regra do repasse em `imobiliario_configuracoes`
+-- (`repasse_ligado`, `prazo_do_ok_minutos`) e o "ok" do corretor em
+-- `imoveis_encaminhamentos` (`confirmado_em`, `repassado_em`). Mesmas três
+-- regras da D4 da 9718. Tudo idempotente: reinstalar não apaga nada.
 create or replace function public.fn_imobiliario_provisionar()
 returns void
 language plpgsql
@@ -94197,6 +94205,21 @@ begin
   alter table public.imobiliario_configuracoes
     add column if not exists canal_do_resumo_id uuid
       references public.channel_sessions(id) on delete set null;
+
+  -- M07: a confirmação do corretor e o repasse. DESLIGADO de fábrica: quem já
+  -- usa o módulo não muda de comportamento. O gestor liga e escolhe o prazo do
+  -- "ok", em minutos de horário comercial (5 a 240; padrão 15).
+  alter table public.imobiliario_configuracoes
+    add column if not exists repasse_ligado boolean not null default false;
+  alter table public.imobiliario_configuracoes
+    add column if not exists prazo_do_ok_minutos integer not null default 15;
+  if not exists (select 1 from pg_constraint
+                  where conname = 'imobiliario_configuracoes_prazo_check'
+                    and conrelid = 'public.imobiliario_configuracoes'::regclass) then
+    alter table public.imobiliario_configuracoes
+      add constraint imobiliario_configuracoes_prazo_check
+      check (prazo_do_ok_minutos between 5 and 240);
+  end if;
 
   -- M03: a definição de cada campo personalizado, por imobiliária.
   create table if not exists public.imoveis_campos (
@@ -94327,6 +94350,39 @@ begin
     on public.imoveis_encaminhamentos (organization_id, enviar_em) where resumo_enviado_em is null;
   create index if not exists imoveis_encaminhamentos_lead_idx
     on public.imoveis_encaminhamentos (lead_id) where lead_id is not null;
+
+  -- M07: o "ok" do corretor. `confirmado_em`, quando ele respondeu;
+  -- `repassado_em`, quando o prazo venceu e o cliente passou ao próximo corretor
+  -- ou ficou sem dono. O vencimento NÃO é gravado: é calculado na conferência, a
+  -- partir do envio do resumo e do prazo atual da configuração — mudar o prazo
+  -- vale na hora. O número do corretor NÃO é copiado para cá: o "ok" é
+  -- reconhecido pelo WhatsApp do perfil do membro (`user_organizations.
+  -- whatsapp_e164`), e `corretor_user_id` já diz quem recebeu. Telefone numa
+  -- tabela ligada ao contato entraria na cascata de LGPD sem necessidade.
+  alter table public.imoveis_encaminhamentos add column if not exists confirmado_em timestamptz;
+  alter table public.imoveis_encaminhamentos add column if not exists repassado_em timestamptz;
+
+  -- LGPD (D8): o que é da PESSOA nestas duas tabelas mora num jsonb — o que o
+  -- cliente pediu à Lia (`criterios`) e o que ele contou na qualificação
+  -- (`dados`: nome, prazo, financiamento, visita e, na captação, o endereço do
+  -- imóvel dele). A seção declarada em `modulo_secoes_lgpd` anula a coluna ao
+  -- anonimizar o contato e preserva a linha; para isso ela precisa aceitar nulo.
+  alter table public.imoveis_buscas alter column criterios drop not null;
+  alter table public.imoveis_encaminhamentos alter column dados drop not null;
+  -- A declaração nasce com as tabelas (o molde do financeiro e da lista de
+  -- espera): instalação sem o módulo não tem seção nenhuma do imobiliário.
+  -- `do update`: reinstalar converge a declaração.
+  insert into public.modulo_secoes_lgpd (modulo, tabela, ligacao, colunas, colunas_rotulo)
+    values
+      ('imobiliario', 'imoveis_buscas', 'organization_id = $1 and contact_id = $2', array['criterios'], '{}'::text[]),
+      ('imobiliario', 'imoveis_encaminhamentos', 'organization_id = $1 and contact_id = $2', array['dados'], '{}'::text[])
+    on conflict (modulo, tabela) do update
+      set ligacao = excluded.ligacao, colunas = excluded.colunas, colunas_rotulo = excluded.colunas_rotulo;
+
+  -- A pergunta de cada mensagem recebida: este corretor tem resumo esperando "ok"?
+  create index if not exists imoveis_encaminhamentos_aguardando_ok_idx
+    on public.imoveis_encaminhamentos (organization_id, corretor_user_id)
+    where resumo_enviado_em is not null and confirmado_em is null and repassado_em is null;
 
   alter table public.imoveis_detalhes enable row level security;
   alter table public.imobiliario_configuracoes enable row level security;
@@ -94550,7 +94606,7 @@ begin
   comment on table public.imoveis_detalhes is
     'Módulo imobiliário (opcional, ADR-0002, M01/M02): os campos de imóvel de um item de catalog_products, 1:1. Preço, código, descrição e fotos ficam no item. Leitura da imobiliária; cadastro de manager para cima ou do corretor liberado (fn_imobiliario_posso_cadastrar); apagar só manager.';
   comment on table public.imobiliario_configuracoes is
-    'Módulo imobiliário (M02): a configuração de cada imobiliária. corretor_cadastra libera o corretor (agent) para cadastrar e editar imóveis; padrão desligado. Quem muda é manager para cima.';
+    'Módulo imobiliário (M02): a configuração de cada imobiliária. corretor_cadastra libera o corretor (agent) para cadastrar e editar imóveis; padrão desligado. canal_do_resumo_id (M06) é o número que envia o resumo ao corretor. repasse_ligado e prazo_do_ok_minutos (M07) ligam o repasse ao próximo corretor sem o "ok" no prazo; padrão desligado, 15 minutos. Quem muda é manager para cima.';
   comment on table public.imoveis_campos is
     'Módulo imobiliário (M03): os campos personalizados de imóvel de cada imobiliária (sim_nao, numero, lista, texto), com a ordem e "usar na busca" (nunca em texto). Leitura da imobiliária; escrita só de manager para cima. O tipo não muda depois de criado.';
   comment on table public.imoveis_valores is
@@ -94558,7 +94614,7 @@ begin
   comment on table public.imoveis_buscas is
     'Módulo imobiliário (M05): cada busca de imóveis feita pela Lia — o contato (e o negócio aberto dele, quando há um só), os critérios pedidos e os códigos oferecidos (fotografia, no máximo 3). Lida pelo resumo do corretor (M06) e pelo imóvel novo para leads antigos (M08). Leitura da imobiliária; só o servidor grava. Gatilho fn_imobiliario_conferir_busca recusa contato ou negócio de outra organização.';
   comment on table public.imoveis_encaminhamentos is
-    'Módulo imobiliário (M06): cada cliente que a Lia qualificou e passou a um corretor — tipo (compra, aluguel ou captação), o que ela coletou, quem recebeu, por qual número e quando o resumo saiu. O envio do resumo espera o horário comercial (seg-sáb, 8h). Leitura da imobiliária; só o servidor grava. Gatilho fn_imobiliario_conferir_encaminhamento recusa contato, negócio, conversa ou número de outra organização.';
+    'Módulo imobiliário (M06): cada cliente que a Lia qualificou e passou a um corretor — tipo (compra, aluguel ou captação), o que ela coletou, quem recebeu, por qual número e quando o resumo saiu. O envio do resumo espera o horário comercial (seg-sáb, 8h). M07: confirmado_em e repassado_em guardam o "ok" do corretor e o repasse. Leitura da imobiliária; só o servidor grava. Gatilho fn_imobiliario_conferir_encaminhamento recusa contato, negócio, conversa ou número de outra organização.';
 
   -- D5: RLS já ligada por nós; a rotina aplica as travas de suporte na mesma transação.
   perform public.fn_proteger_modulo_provisionado();
@@ -94569,9 +94625,9 @@ revoke execute on function public.fn_imobiliario_provisionar() from public, anon
 grant execute on function public.fn_imobiliario_provisionar() to service_role;
 
 comment on function public.fn_imobiliario_provisionar() is
-  'Provisiona o schema do módulo imobiliário (ADR-0002 D2, M01/M02/M03/M05/M06): imoveis_detalhes, imobiliario_configuracoes, imoveis_campos, imoveis_valores, imoveis_buscas (M05) e imoveis_encaminhamentos (M06), que nascem só na instalação do módulo. Sem parâmetro e com EXECUTE só de service_role (D4); termina em fn_proteger_modulo_provisionado() (D5).';
+  'Provisiona o schema do módulo imobiliário (ADR-0002 D2, M01/M02/M03/M05/M06/M07): imoveis_detalhes, imobiliario_configuracoes, imoveis_campos, imoveis_valores, imoveis_buscas (M05) e imoveis_encaminhamentos (M06), que nascem só na instalação do módulo. Sem parâmetro e com EXECUTE só de service_role (D4); termina em fn_proteger_modulo_provisionado() (D5).';
 
--- ── Quem já instalou recebe o encaminhamento agora ─────────────────────────
+-- ── Quem já instalou recebe a confirmação do corretor agora ─────────────────────────
 do $reaplicar$
 begin
   if to_regclass('public.imoveis_detalhes') is not null then

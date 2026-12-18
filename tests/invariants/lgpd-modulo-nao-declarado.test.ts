@@ -129,6 +129,12 @@ const ALLOWLIST: Record<string, string> = {
     "`contacts`. O único texto livre é `observacoes`, que trg_hotelaria_redigir_titular " +
     "(migration 9636) apaga ao anonimizar o contato; o vínculo fica, apontando para o contato " +
     "já anonimizado, e apagar o contato o zera (on delete set null). Provado em hotelaria-modulo.test.ts.",
+  "imobiliario.imoveis_campos":
+    "O campo personalizado do imóvel (M03): `nome` é o nome do CAMPO (\"Aceita pet\", \"Piscina\"), " +
+    "não de pessoa — é o que derruba a régua. A tabela não tem ligação com contacts: guarda a " +
+    "definição do campo por organização, e declarar seção faria a anonimização de UM contato apagar " +
+    "os campos da imobiliária inteira. O que é do cliente no módulo (imoveis_buscas.criterios e " +
+    "imoveis_encaminhamentos.dados) tem seção declarada (migration 9726); provado em imobiliario-lgpd.test.ts.",
   "ouvidoria.ouvidoria_manifestacoes":
     "Decisão escrita no catálogo LGPD (#3611, fatia 1): a manifestação é o " +
     "documento da ouvidoria que a empresa tem de responder, e redigir o texto " +

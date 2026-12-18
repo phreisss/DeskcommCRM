@@ -36,6 +36,7 @@ import {
   registrarMensagemIgnorada,
 } from "@/lib/escalacao/numero-interno-de-aviso";
 import { consumirRespostaDoSuporteNoWhatsApp } from "@/lib/escalacao/resposta-whatsapp-ao-caso";
+import { consumirConfirmacaoDoCorretor } from "@/lib/imoveis/confirmacao-do-corretor";
 import { logger } from "@/lib/logger";
 
 import { ARCHIVED_AT, queryTolerantToMissingArchived } from "../archived";
@@ -254,6 +255,17 @@ export async function ingestMetaInbound(
   // que dispara o pedido de rodízio pelo banco. O identificador aqui chega só em
   // dígitos (`wa_id`), e o `+` é o que a comparação por variantes do nono dígito
   // espera — quem casa é a mesma regra dos outros dois ingestores.
+  // O "ok" do corretor ao resumo do módulo imobiliário (M07), pela mesma razão.
+  if (
+    await consumirConfirmacaoDoCorretor(admin, {
+      organizationId: orgId,
+      channelSessionId: sessao.id,
+      identidade: { kind: "phone", phone: `+${e.from.replace(/\D/g, "")}`, lid: null },
+      texto: e.text,
+    })
+  ) {
+    return { status: "ignored", reason: "confirmacao_do_corretor" };
+  }
   if (
     await consumirRespostaDoSuporteNoWhatsApp(admin, {
       organizationId: orgId,
