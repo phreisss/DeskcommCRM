@@ -287,8 +287,16 @@ describe("campos — isolamento entre imobiliárias", () => {
 });
 
 describe("campos — o módulo", () => {
-  it("a migration está espelhada no baseline, inteira (é a definição final das funções do módulo)", () => {
-    expect(readFileSync("supabase/baseline.sql", "utf8")).toContain(m03.split("\n").slice(1).join("\n").trimEnd());
+  it("a migration está espelhada no baseline (a provisionadora e o reaplicar finais moram no espelho da 9724, M05)", () => {
+    const baseline = readFileSync("supabase/baseline.sql", "utf8");
+    const corpo = m03.split("\n").slice(1).join("\n");
+    const provisionadora = corpo.indexOf("-- ── A provisionadora, agora com os campos personalizados");
+    const gravar = corpo.indexOf("-- ── Gravar o imóvel: item + detalhe + valores");
+    const reaplicar = corpo.indexOf("-- ── Quem já instalou recebe as tabelas novas agora");
+    expect([provisionadora, gravar, reaplicar].every((i) => i > 0)).toBe(true);
+    // Os gatilhos, a gravação e a ordem dos campos seguem no espelho da 9723, inteiros.
+    expect(baseline).toContain(corpo.slice(0, provisionadora).trimEnd());
+    expect(baseline).toContain(corpo.slice(gravar, reaplicar).trimEnd());
   });
 
   it("as migrations sem instalar não criam as tabelas; reinstalar mantém campos e valores", () => {

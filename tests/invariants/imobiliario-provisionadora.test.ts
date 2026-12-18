@@ -15,11 +15,13 @@ moldeDeProvisionadora({
   modulo: "imobiliario",
   // M02 (migration 9719): a configuração da imobiliária ("corretor pode cadastrar").
   // M03 (migration 9723): os campos personalizados e os valores de cada imóvel.
-  tabelas: ["imoveis_detalhes", "imobiliario_configuracoes", "imoveis_campos", "imoveis_valores"],
+  // M05 (migration 9724): as buscas que a Lia fez, gravadas no contato e no negócio.
+  tabelas: ["imoveis_detalhes", "imobiliario_configuracoes", "imoveis_campos", "imoveis_valores", "imoveis_buscas"],
   protecaoPropria: [
     "imoveis_detalhes",
     "imobiliario_configuracoes",
     "imoveis_campos",
     "imoveis_valores",
+    "imoveis_buscas",
   ],
 });
