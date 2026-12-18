@@ -16,6 +16,8 @@ import { Plus, SlidersHorizontal } from "@/lib/ui/icons";
 import { FiltrosDaLista } from "./_filtros";
 import { ListaDeImoveis } from "./_lista";
 import { PermissaoDoCorretor } from "./_permissao";
+import { NumeroDoResumo, type NumeroOferecido } from "./_numero-do-resumo";
+import { listSelectableChannels } from "@/lib/channels/selectable";
 import { ImoveisVazio } from "./_vazio";
 
 export const dynamic = "force-dynamic";
@@ -59,14 +61,29 @@ export default async function ImoveisPage({
   const urls = await assinarFotos(org.orgId, visiveis);
 
   let corretorCadastra = false;
+  let canalDoResumo: string | null = null;
+  let numeros: NumeroOferecido[] = [];
   if (gestor) {
     const { data } = await supabase
       .from("imobiliario_configuracoes")
-      .select("corretor_cadastra")
+      .select("corretor_cadastra, canal_do_resumo_id")
       .eq("organization_id", org.orgId)
       .maybeSingle();
-    corretorCadastra = (data as { corretor_cadastra?: boolean } | null)?.corretor_cadastra === true;
+    const config = data as { corretor_cadastra?: boolean; canal_do_resumo_id?: string | null } | null;
+    corretorCadastra = config?.corretor_cadastra === true;
+    canalDoResumo = config?.canal_do_resumo_id ?? null;
+    // Só números que mandam texto livre: o resumo não cabe num modelo aprovado.
+    // Falhar a leitura dos números não derruba a tela de imóveis: o seletor some.
+    numeros = await listSelectableChannels(supabase, org.orgId)
+      .then((canais) =>
+        canais
+          .filter((c) => c.aceitaMensagemLivre || c.id === canalDoResumo)
+          .map((c) => ({ id: c.id, nome: c.display_name ?? c.phone_number ?? t("Número sem nome") })),
+      )
+      .catch(() => []);
   }
+  // Com um número só não há o que escolher — a menos que já haja um salvo.
+  const mostraNumeroDoResumo = numeros.length >= 2 || canalDoResumo !== null;
 
   const total = lidos.imoveis.length;
 
@@ -100,7 +117,12 @@ export default async function ImoveisPage({
         </div>
       </header>
 
-      {gestor ? <PermissaoDoCorretor ligada={corretorCadastra} /> : null}
+      {gestor ? (
+        <div className="flex flex-col gap-2">
+          <PermissaoDoCorretor ligada={corretorCadastra} />
+          {mostraNumeroDoResumo ? <NumeroDoResumo numeros={numeros} atual={canalDoResumo} /> : null}
+        </div>
+      ) : null}
 
       {total === 0 ? (
         <ImoveisVazio podeCadastrar={podeCadastrar} />

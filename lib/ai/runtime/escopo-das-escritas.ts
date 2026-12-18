@@ -193,6 +193,9 @@ export const ESCOPO_DAS_ESCRITAS: Readonly<Record<string, Readonly<Record<string
   // #5900 — cadastra contato NOVO: não recebe id de registro nenhum, e a própria
   // ferramenta recusa no turno (`fora_da_conversa`) — cadastrar ali é cadastrar terceiro.
   crm_create_contact: {},
+  // M06 (módulo imobiliário) — não recebe id nenhum: contato, conversa e negócio
+  // saem do `ctx.contatoDoTurno`, nunca dos argumentos.
+  crm_encaminhar_ao_corretor: {},
 };
 
 export type VereditoDaEscrita =

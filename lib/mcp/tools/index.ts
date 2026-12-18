@@ -13,6 +13,7 @@ import type { McpToolDefinition } from "../types";
 import { amigoTools } from "./amigo";
 import { hotelariaTools } from "./hotelaria";
 import { imoveisTools } from "./imoveis";
+import { encaminhamentoTools } from "./encaminhamento";
 import { TOOL_CATALOG, VALID_TOOL_IDS } from "./catalog";
 import { crmSearchContacts, crmGetContact, crmProposeContactField, crmUpdateContact, crmCreateContact } from "./contacts";
 import {
@@ -145,8 +146,9 @@ export const allTools: ReadonlyArray<McpToolDefinition> = [
   ...amigoTools,
   // módulo opcional `hotelaria` — fora do catálogo sem o módulo ou sem a capacidade da empresa
   ...hotelariaTools,
-  // módulo opcional `imobiliario` (M05) — fora do catálogo sem o módulo (`deModuloDesligado`)
+  // módulo opcional `imobiliario` (M05, M06) — fora do catálogo sem o módulo (`deModuloDesligado`)
   ...imoveisTools,
+  ...encaminhamentoTools,
   // read
   crmListEventTypes,
   crmFindFreeSlots,

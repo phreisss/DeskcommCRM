@@ -241,4 +241,15 @@ export const TEXTOS_IMOBILIARIO = {
   "Um campo personalizado deste imóvel foi apagado. Recarregue a página e salve de novo.": {
     es: "Se eliminó un campo personalizado de este inmueble. Recargue la página y guarde de nuevo.",
   },
+
+  // M06: o número que envia o resumo ao corretor (tela Imóveis, só o gestor).
+  "Número que envia o resumo ao corretor": { es: "Número que envía el resumen al corredor" },
+  "Quando a Lia passa um cliente adiante, o corretor recebe no WhatsApp dele um resumo do atendimento.": {
+    es: "Cuando Lia deriva a un cliente, el corredor recibe en su WhatsApp un resumen de la atención.",
+  },
+  "O mesmo da conversa": { es: "El mismo de la conversación" },
+  "O resumo sai pelo mesmo número da conversa": { es: "El resumen sale por el mismo número de la conversación" },
+  "O resumo sai pelo número": { es: "El resumen sale por el número" },
+  "Número sem nome": { es: "Número sin nombre" },
+  "Esse número não é desta empresa.": { es: "Ese número no es de esta empresa." },
 } as const;

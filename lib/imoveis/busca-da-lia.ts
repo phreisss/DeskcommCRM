@@ -109,7 +109,10 @@ function dinheiro(cents: number, moeda: string): string {
   return formatCents(cents, moeda).replace(/ /g, " ");
 }
 
-function legendaDe(i: Imovel): string {
+/** A legenda da foto do imóvel; o resumo ao corretor (M06) usa a primeira linha. */
+export function legendaDoImovel(
+  i: Pick<Imovel, "tipo" | "quartos" | "bairro" | "cidade" | "preco_cents" | "moeda" | "link">,
+): string {
   const partes = [ROTULO_DO_TIPO[i.tipo]];
   if (i.quartos !== null) partes.push(`${i.quartos} ${i.quartos === 1 ? "quarto" : "quartos"}`);
   partes.push(i.bairro ? `${i.bairro}, ${i.cidade}` : i.cidade);
@@ -162,7 +165,7 @@ export function buscarImoveis(
       bairro: i.bairro,
       cidade: i.cidade,
       link: i.link,
-      legenda: legendaDe(i),
+      legenda: legendaDoImovel(i),
     })),
   };
 }

@@ -129,6 +129,13 @@ export type ActivityType =
    */
   | "lead_needs_review"
   /**
+   * Módulo imobiliário (M06): a Lia qualificou o cliente — ou coletou o imóvel
+   * do proprietário, na captação — e passou a conversa a um corretor. É a linha
+   * que diz ao gestor POR QUE o negócio saiu da IA e foi para aquela pessoa; a
+   * `handoff_triggered` de sempre diz só que saiu.
+   */
+  | "imovel_encaminhado"
+  /**
    * A TROCA DE COMANDO ENTRE PESSOAS. A ida e a volta IA↔humano já estavam aqui
    * (`handoff_triggered`/`handoff_resolved`); assumir, transferir e liberar não
    * geravam linha nenhuma — grep nas três rotas devolvia zero. O efeito era uma
@@ -394,6 +401,7 @@ export const ACTIVITY_LABELS: Record<ActivityType, string> = {
   consent_declined: "Consentimento de contato recusado no formulário",
   lead_disqualified: "Desqualificado na triagem inicial",
   lead_needs_review: "Aguardando revisão humana",
+  imovel_encaminhado: "Encaminhado ao corretor",
   // Rótulos com OBJETO, nunca verbo nu: "Liberou" sozinho não diz o quê, e numa
   // clínica "liberar" é o que se faz com um exame. O resto do arquivo já segue
   // essa régua ("Retorno agendado", "Demanda encerrada").

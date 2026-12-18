@@ -93677,7 +93677,7 @@ revoke execute on function public.fn_imobiliario_conferir_vinculo() from public,
 
 -- ── A FUNÇÃO ────────────────────────────────────────────────────────────────
 -- A definição de `fn_imobiliario_provisionar()` mora UMA vez neste arquivo: a
--- final, no espelho da 9724 mais abaixo (M05). Uma versão intermediária aqui
+-- final, no espelho da 9725 mais abaixo (M06). Uma versão intermediária aqui
 -- reinstalaria policies diferentes a cada update até a final chegar
 -- (tests/unit/baseline-nao-constroi-o-que-derruba.test.ts).
 
@@ -93752,8 +93752,8 @@ revoke execute on function public.fn_imobiliario_posso_cadastrar(uuid) from publ
 grant execute on function public.fn_imobiliario_posso_cadastrar(uuid) to authenticated, service_role;
 
 -- ── A provisionadora ──────────────────────────────────────────────────────
--- A definição final de `fn_imobiliario_provisionar()` está no espelho da 9724
--- (M05), mais abaixo: uma intermediária aqui reinstalaria policies diferentes
+-- A definição final de `fn_imobiliario_provisionar()` está no espelho da 9725
+-- (M06), mais abaixo: uma intermediária aqui reinstalaria policies diferentes
 -- a cada update (tests/unit/baseline-nao-constroi-o-que-derruba.test.ts).
 
 -- ── Gravar o imóvel ────────────────────────────────────────────────────────
@@ -93788,7 +93788,7 @@ grant execute on function public.fn_imobiliario_mudar_status(uuid, uuid, uuid, t
 comment on function public.fn_imobiliario_mudar_status(uuid, uuid, uuid, text) is
   'Módulo imobiliário (M02): troca o status do imóvel e o ativo do item na mesma transação (só disponivel aparece na busca do agente). Confere a permissão do ator. Só service_role.';
 
--- O reaplicar (quem já instalou recebe tabelas e policies novas) é o da 9724 (M05).
+-- O reaplicar (quem já instalou recebe tabelas e policies novas) é o da 9725 (M06).
 
 -- Espelho de supabase/migrations/20261215120000_9723_imoveis_campos_personalizados.sql.
 
@@ -93874,8 +93874,8 @@ end $f$;
 revoke execute on function public.fn_imobiliario_conferir_campo() from public, anon, authenticated, service_role;
 
 -- ── A provisionadora ──────────────────────────────────────────────────────
--- A definição final de `fn_imobiliario_provisionar()` está no espelho da 9724
--- (M05), mais abaixo: uma intermediária aqui reinstalaria policies diferentes
+-- A definição final de `fn_imobiliario_provisionar()` está no espelho da 9725
+-- (M06), mais abaixo: uma intermediária aqui reinstalaria policies diferentes
 -- a cada update (tests/unit/baseline-nao-constroi-o-que-derruba.test.ts).
 
 -- ── Gravar o imóvel: item + detalhe + valores na mesma transação ────────────
@@ -94031,7 +94031,7 @@ grant execute on function public.fn_imobiliario_ordenar_campos(uuid, uuid[]) to 
 comment on function public.fn_imobiliario_ordenar_campos(uuid, uuid[]) is
   'Módulo imobiliário (M03): grava a ordem dos campos personalizados (posição = lugar na lista). SECURITY INVOKER — a RLS de imoveis_campos (manager para cima) decide; devolve quantas linhas mudou.';
 
--- O reaplicar (quem já instalou recebe tabelas e policies novas) é o da 9724.
+-- O reaplicar (quem já instalou recebe tabelas e policies novas) é o da 9725.
 
 -- Espelho de supabase/migrations/20261216120000_9724_imoveis_buscas_da_lia.sql.
 
@@ -94061,10 +94061,72 @@ begin
 end $f$;
 revoke execute on function public.fn_imobiliario_conferir_busca() from public, anon, authenticated, service_role;
 
--- ── A provisionadora, agora com a busca da Lia ──────────────────────────────
--- Igual à da 9723, mais `imoveis_buscas`. Mesmas três regras da D4 da 9718.
--- Tudo idempotente: reinstalar não apaga imóvel, configuração, campo, valor
--- nem busca.
+-- ── A provisionadora ──────────────────────────────────────────────────────
+-- A definição final de `fn_imobiliario_provisionar()` está no espelho da 9725
+-- (M06), mais abaixo: uma intermediária aqui reinstalaria policies diferentes
+-- a cada update (tests/unit/baseline-nao-constroi-o-que-derruba.test.ts).
+
+-- O reaplicar (quem já instalou recebe tabelas e policies novas) é o da 9725.
+
+-- Espelho de supabase/migrations/20261217120000_9725_imoveis_encaminhamentos.sql.
+
+-- ---- imobiliário: o encaminhamento ao corretor (migration 9725, M06) ----
+
+-- ── Os gatilhos do encaminhamento e da configuração ────────────────────────
+-- Tudo o que a linha aponta é da MESMA organização dela, inclusive na escrita
+-- do servidor (que passa por cima da RLS) e na do gestor (o número do resumo
+-- é escolhido pela sessão). Só nomeiam tabelas do núcleo: compilam sem o
+-- módulo instalado (D7).
+create or replace function public.fn_imobiliario_conferir_encaminhamento()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $f$
+begin
+  if not exists (select 1 from public.contacts c
+                  where c.id = new.contact_id and c.organization_id = new.organization_id) then
+    raise exception 'imovel_encaminhamento_contato_de_outra_organizacao' using errcode = '23514';
+  end if;
+  if new.lead_id is not null and not exists (
+       select 1 from public.crm_leads l
+        where l.id = new.lead_id and l.organization_id = new.organization_id) then
+    raise exception 'imovel_encaminhamento_negocio_de_outra_organizacao' using errcode = '23514';
+  end if;
+  if new.conversation_id is not null and not exists (
+       select 1 from public.conversations v
+        where v.id = new.conversation_id and v.organization_id = new.organization_id) then
+    raise exception 'imovel_encaminhamento_conversa_de_outra_organizacao' using errcode = '23514';
+  end if;
+  if new.canal_session_id is not null and not exists (
+       select 1 from public.channel_sessions s
+        where s.id = new.canal_session_id and s.organization_id = new.organization_id) then
+    raise exception 'imovel_encaminhamento_numero_de_outra_organizacao' using errcode = '23514';
+  end if;
+  return new;
+end $f$;
+revoke execute on function public.fn_imobiliario_conferir_encaminhamento() from public, anon, authenticated, service_role;
+
+create or replace function public.fn_imobiliario_conferir_configuracao()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $f$
+begin
+  if new.canal_do_resumo_id is not null and not exists (
+       select 1 from public.channel_sessions s
+        where s.id = new.canal_do_resumo_id and s.organization_id = new.organization_id) then
+    raise exception 'imobiliario_numero_do_resumo_de_outra_organizacao' using errcode = '23514';
+  end if;
+  return new;
+end $f$;
+revoke execute on function public.fn_imobiliario_conferir_configuracao() from public, anon, authenticated, service_role;
+
+-- ── A provisionadora, agora com o encaminhamento ao corretor ───────────────
+-- Igual à da 9724, mais `imoveis_encaminhamentos` e o número que envia o
+-- resumo (`imobiliario_configuracoes.canal_do_resumo_id`). Mesmas três regras
+-- da D4 da 9718. Tudo idempotente: reinstalar não apaga nada.
 create or replace function public.fn_imobiliario_provisionar()
 returns void
 language plpgsql
@@ -94128,6 +94190,13 @@ begin
     updated_at timestamptz not null default now(),
     constraint imobiliario_configuracoes_pkey primary key (organization_id)
   );
+
+  -- M06: o número que envia o resumo ao corretor. Nulo = o mesmo número em
+  -- que o cliente falou com a Lia. É o suporte à imobiliária com dois números
+  -- (um para clientes, outro só de avisos). Apagar a conexão volta ao padrão.
+  alter table public.imobiliario_configuracoes
+    add column if not exists canal_do_resumo_id uuid
+      references public.channel_sessions(id) on delete set null;
 
   -- M03: a definição de cada campo personalizado, por imobiliária.
   create table if not exists public.imoveis_campos (
@@ -94215,11 +94284,56 @@ begin
   create index if not exists imoveis_buscas_lead_idx
     on public.imoveis_buscas (lead_id) where lead_id is not null;
 
+  -- M06: cada cliente que a Lia qualificou e passou a um corretor. `dados` é o
+  -- que ela coletou (nome, prazo, financiamento, visita, ou o imóvel do
+  -- proprietário na captação) — o resumo é montado com ele na hora do envio.
+  -- `corretor_user_id` é quem recebeu a conversa; `resumo_enviado_em`, quando o
+  -- resumo saiu (nulo enquanto espera o horário ou o corretor). O M07 soma o
+  -- prazo e a confirmação do corretor a esta mesma linha.
+  create table if not exists public.imoveis_encaminhamentos (
+    id uuid not null default gen_random_uuid(),
+    organization_id uuid not null references public.organizations(id) on delete cascade,
+    contact_id uuid not null,
+    lead_id uuid,
+    conversation_id uuid,
+    tipo text not null,
+    dados jsonb not null,
+    corretor_user_id uuid,
+    canal_session_id uuid,
+    enviar_em timestamptz not null,
+    resumo_enviado_em timestamptz,
+    created_at timestamptz not null default now(),
+
+    constraint imoveis_encaminhamentos_pkey primary key (id),
+    constraint imoveis_encaminhamentos_contact_fkey
+      foreign key (contact_id) references public.contacts(id) on delete cascade,
+    constraint imoveis_encaminhamentos_lead_fkey
+      foreign key (lead_id) references public.crm_leads(id) on delete set null,
+    constraint imoveis_encaminhamentos_conversation_fkey
+      foreign key (conversation_id) references public.conversations(id) on delete set null,
+    constraint imoveis_encaminhamentos_corretor_fkey
+      foreign key (corretor_user_id) references auth.users(id) on delete set null,
+    constraint imoveis_encaminhamentos_canal_fkey
+      foreign key (canal_session_id) references public.channel_sessions(id) on delete set null,
+    constraint imoveis_encaminhamentos_tipo_check
+      check (tipo in ('compra', 'aluguel', 'captacao')),
+    constraint imoveis_encaminhamentos_dados_check
+      check (jsonb_typeof(dados) = 'object' and pg_column_size(dados) <= 8192)
+  );
+
+  create index if not exists imoveis_encaminhamentos_contato_idx
+    on public.imoveis_encaminhamentos (organization_id, contact_id, created_at desc);
+  create index if not exists imoveis_encaminhamentos_pendentes_idx
+    on public.imoveis_encaminhamentos (organization_id, enviar_em) where resumo_enviado_em is null;
+  create index if not exists imoveis_encaminhamentos_lead_idx
+    on public.imoveis_encaminhamentos (lead_id) where lead_id is not null;
+
   alter table public.imoveis_detalhes enable row level security;
   alter table public.imobiliario_configuracoes enable row level security;
   alter table public.imoveis_campos enable row level security;
   alter table public.imoveis_valores enable row level security;
   alter table public.imoveis_buscas enable row level security;
+  alter table public.imoveis_encaminhamentos enable row level security;
 
   drop policy if exists imoveis_detalhes_select on public.imoveis_detalhes;
   create policy imoveis_detalhes_select
@@ -94360,6 +94474,17 @@ begin
 
   -- Buscas: a imobiliária lê (o corretor vê o que o cliente pediu). Ninguém
   -- grava pela sessão: quem grava é a ferramenta da Lia, no servidor.
+  -- Encaminhamentos: a imobiliária lê (o gestor vê quem recebeu cada cliente).
+  -- Ninguém grava pela sessão: quem grava é a ferramenta da Lia e o envio do
+  -- resumo, no servidor.
+  drop policy if exists imoveis_encaminhamentos_select on public.imoveis_encaminhamentos;
+  create policy imoveis_encaminhamentos_select
+    on public.imoveis_encaminhamentos
+    for select using (
+      public.fn_is_platform_admin()
+      or organization_id in (select public.fn_user_org_ids())
+    );
+
   drop policy if exists imoveis_buscas_select on public.imoveis_buscas;
   create policy imoveis_buscas_select
     on public.imoveis_buscas
@@ -94388,6 +94513,10 @@ begin
   grant select on table public.imoveis_buscas to authenticated;
   grant select, insert, update, delete on table public.imoveis_buscas to service_role;
 
+  revoke all on table public.imoveis_encaminhamentos from public, anon, authenticated, service_role;
+  grant select on table public.imoveis_encaminhamentos to authenticated;
+  grant select, insert, update, delete on table public.imoveis_encaminhamentos to service_role;
+
   drop trigger if exists trg_imobiliario_conferir_vinculo on public.imoveis_detalhes;
   create trigger trg_imobiliario_conferir_vinculo
     before insert or update on public.imoveis_detalhes
@@ -94408,6 +94537,16 @@ begin
     before insert or update on public.imoveis_buscas
     for each row execute function public.fn_imobiliario_conferir_busca();
 
+  drop trigger if exists trg_imobiliario_conferir_encaminhamento on public.imoveis_encaminhamentos;
+  create trigger trg_imobiliario_conferir_encaminhamento
+    before insert or update on public.imoveis_encaminhamentos
+    for each row execute function public.fn_imobiliario_conferir_encaminhamento();
+
+  drop trigger if exists trg_imobiliario_conferir_configuracao on public.imobiliario_configuracoes;
+  create trigger trg_imobiliario_conferir_configuracao
+    before insert or update on public.imobiliario_configuracoes
+    for each row execute function public.fn_imobiliario_conferir_configuracao();
+
   comment on table public.imoveis_detalhes is
     'Módulo imobiliário (opcional, ADR-0002, M01/M02): os campos de imóvel de um item de catalog_products, 1:1. Preço, código, descrição e fotos ficam no item. Leitura da imobiliária; cadastro de manager para cima ou do corretor liberado (fn_imobiliario_posso_cadastrar); apagar só manager.';
   comment on table public.imobiliario_configuracoes is
@@ -94418,6 +94557,8 @@ begin
     'Módulo imobiliário (M03): o valor de cada campo personalizado em cada imóvel, numa coluna por tipo. Gatilho fn_imobiliario_conferir_valor confere organização, tipo e opção da lista. Apagar o campo ou o imóvel apaga o valor.';
   comment on table public.imoveis_buscas is
     'Módulo imobiliário (M05): cada busca de imóveis feita pela Lia — o contato (e o negócio aberto dele, quando há um só), os critérios pedidos e os códigos oferecidos (fotografia, no máximo 3). Lida pelo resumo do corretor (M06) e pelo imóvel novo para leads antigos (M08). Leitura da imobiliária; só o servidor grava. Gatilho fn_imobiliario_conferir_busca recusa contato ou negócio de outra organização.';
+  comment on table public.imoveis_encaminhamentos is
+    'Módulo imobiliário (M06): cada cliente que a Lia qualificou e passou a um corretor — tipo (compra, aluguel ou captação), o que ela coletou, quem recebeu, por qual número e quando o resumo saiu. O envio do resumo espera o horário comercial (seg-sáb, 8h). Leitura da imobiliária; só o servidor grava. Gatilho fn_imobiliario_conferir_encaminhamento recusa contato, negócio, conversa ou número de outra organização.';
 
   -- D5: RLS já ligada por nós; a rotina aplica as travas de suporte na mesma transação.
   perform public.fn_proteger_modulo_provisionado();
@@ -94428,9 +94569,9 @@ revoke execute on function public.fn_imobiliario_provisionar() from public, anon
 grant execute on function public.fn_imobiliario_provisionar() to service_role;
 
 comment on function public.fn_imobiliario_provisionar() is
-  'Provisiona o schema do módulo imobiliário (ADR-0002 D2, M01/M02/M03/M05): imoveis_detalhes, imobiliario_configuracoes, imoveis_campos, imoveis_valores e imoveis_buscas (M05), que nascem só na instalação do módulo. Sem parâmetro e com EXECUTE só de service_role (D4); termina em fn_proteger_modulo_provisionado() (D5).';
+  'Provisiona o schema do módulo imobiliário (ADR-0002 D2, M01/M02/M03/M05/M06): imoveis_detalhes, imobiliario_configuracoes, imoveis_campos, imoveis_valores, imoveis_buscas (M05) e imoveis_encaminhamentos (M06), que nascem só na instalação do módulo. Sem parâmetro e com EXECUTE só de service_role (D4); termina em fn_proteger_modulo_provisionado() (D5).';
 
--- ── Quem já instalou recebe a tabela nova agora ─────────────────────────────
+-- ── Quem já instalou recebe o encaminhamento agora ─────────────────────────
 do $reaplicar$
 begin
   if to_regclass('public.imoveis_detalhes') is not null then

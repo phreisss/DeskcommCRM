@@ -424,3 +424,59 @@ describe("PUT /api/v1/imoveis/configuracao — corretor pode cadastrar", () => {
     );
   });
 });
+
+describe("PUT /api/v1/imoveis/configuracao — número que envia o resumo ao corretor (M06)", () => {
+  const CANAL = "33333333-3333-4333-8333-333333333333";
+
+  function gravandoEm(gravado: unknown[], resposta: { data: unknown; error: unknown }) {
+    m.sessao = {
+      from: () => ({
+        upsert: (valor: unknown) => {
+          gravado.push(valor);
+          return { select: () => ({ single: async () => resposta }) };
+        },
+      }),
+    };
+  }
+
+  it("o gestor escolhe o segundo número: grava só esse campo, sem mexer na permissão do corretor", async () => {
+    const gravado: Array<Record<string, unknown>> = [];
+    gravandoEm(gravado, { data: { corretor_cadastra: false, canal_do_resumo_id: CANAL }, error: null });
+    const { PUT } = await import("./configuracao/route");
+
+    const r = await PUT(pedido("/api/v1/imoveis/configuracao", "PUT", { canal_do_resumo_id: CANAL }));
+
+    expect(r.status).toBe(200);
+    expect(gravado[0]).toMatchObject({ organization_id: ORG, canal_do_resumo_id: CANAL });
+    expect(gravado[0]).not.toHaveProperty("corretor_cadastra");
+  });
+
+  it("null volta ao padrão: o resumo sai pelo mesmo número da conversa", async () => {
+    const gravado: Array<Record<string, unknown>> = [];
+    gravandoEm(gravado, { data: { corretor_cadastra: false, canal_do_resumo_id: null }, error: null });
+    const { PUT } = await import("./configuracao/route");
+
+    const r = await PUT(pedido("/api/v1/imoveis/configuracao", "PUT", { canal_do_resumo_id: null }));
+
+    expect(r.status).toBe(200);
+    expect(gravado[0]).toMatchObject({ canal_do_resumo_id: null });
+  });
+
+  it("número de outra organização: o banco recusa e a rota responde 422 com o motivo", async () => {
+    gravandoEm([], { data: null, error: { code: "23514", message: "imobiliario_numero_do_resumo_de_outra_organizacao" } });
+    const { PUT } = await import("./configuracao/route");
+
+    const r = await PUT(pedido("/api/v1/imoveis/configuracao", "PUT", { canal_do_resumo_id: CANAL }));
+
+    expect(r.status).toBe(422);
+  });
+
+  it("corpo sem nenhum dos dois campos é recusado", async () => {
+    gravandoEm([], { data: null, error: null });
+    const { PUT } = await import("./configuracao/route");
+
+    const r = await PUT(pedido("/api/v1/imoveis/configuracao", "PUT", {}));
+
+    expect(r.status).toBe(422);
+  });
+});

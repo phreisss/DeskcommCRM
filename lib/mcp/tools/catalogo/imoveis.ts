@@ -27,4 +27,22 @@ export const TOOLS_IMOVEIS = declararTools([
     pacotes: ["vender"],
     modulo: "imobiliario",
   },
+  {
+    // M06. No pacote `escalar`, o mesmo do `crm_request_human_handoff`, que ela
+    // chama por dentro — e risco "atenção" como ele: tira a conversa da IA.
+    // NÃO entra em `vender`: com a busca já ali, uma ferramenta a mais deixava
+    // TODO outro pacote acima do teto para o agente recém-nascido ("evoluir"
+    // passava a exigir 32 de 31, `pacote-reserva-vaga-da-critica.test.ts`,
+    // medido em 17/12/2026). A Lia recebe esta ferramenta pelo pacote "Escalar"
+    // ou marcada uma a uma.
+    name: "crm_encaminhar_ao_corretor",
+    category: "handoff",
+    rotulo: "Encaminhar o cliente ao corretor",
+    explicacao:
+      "Passa o cliente qualificado (ou o proprietário que quer anunciar) a um corretor, pelo rodízio ou pela pessoa fixa do número, e manda ao corretor um resumo no WhatsApp dele — fora do horário comercial, às 8h. Depois disso a IA para de responder esse cliente.",
+    oQueToca: "Atendimento e negócios",
+    risco: "atencao",
+    pacotes: ["escalar"],
+    modulo: "imobiliario",
+  },
 ]);
