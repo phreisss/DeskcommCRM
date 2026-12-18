@@ -20,8 +20,17 @@ const mocks = vi.hoisted(() => ({
   cadastroLiberado: vi.fn(),
   lerImoveis: vi.fn(),
   assinarFotos: vi.fn(),
+  listSelectableChannels: vi.fn(),
   push: vi.fn(),
 }));
+
+vi.mock("@/lib/channels/selectable", () => ({ listSelectableChannels: mocks.listSelectableChannels }));
+const numero = (id: string, display_name: string, aceitaMensagemLivre = true) => ({
+  id,
+  display_name,
+  phone_number: null,
+  aceitaMensagemLivre,
+});
 
 vi.mock("@/lib/auth/server", () => ({
   requireAuth: mocks.requireAuth,
@@ -103,6 +112,7 @@ beforeEach(() => {
   mocks.moduloLigado.mockResolvedValue(true);
   mocks.lerImoveis.mockResolvedValue({ ok: true, imoveis: [] });
   mocks.assinarFotos.mockResolvedValue({});
+  mocks.listSelectableChannels.mockResolvedValue([]);
 });
 
 describe("tela de Imóveis", () => {
@@ -163,6 +173,28 @@ describe("tela de Imóveis", () => {
 
     const chave = screen.getByRole("switch", { name: "Corretores podem cadastrar imóveis" });
     expect(chave.getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("M06: com dois números, o gestor escolhe o que envia o resumo — o padrão é o da conversa", async () => {
+    comPapel("manager", true);
+    mocks.listSelectableChannels.mockResolvedValue([numero("c1", "Clientes"), numero("c2", "Avisos")]);
+    render(await ImoveisPage(comBusca({})));
+
+    const seletor = screen.getByRole("combobox", { name: "Número que envia o resumo ao corretor" });
+    expect(seletor.textContent).toContain("O mesmo da conversa");
+  });
+
+  it("M06: com um número só não há o que escolher, e o corretor nunca vê o seletor", async () => {
+    comPapel("manager", true);
+    mocks.listSelectableChannels.mockResolvedValue([numero("c1", "Clientes"), numero("c2", "Só modelo", false)]);
+    render(await ImoveisPage(comBusca({})));
+    expect(screen.queryByText("Número que envia o resumo ao corretor")).toBeNull();
+
+    comPapel("agent", true);
+    mocks.listSelectableChannels.mockResolvedValue([numero("c1", "Clientes"), numero("c2", "Avisos")]);
+    document.body.innerHTML = "";
+    render(await ImoveisPage(comBusca({})));
+    expect(screen.queryByText("Número que envia o resumo ao corretor")).toBeNull();
   });
 
   it("a lista mostra a primeira foto como capa e o preço em reais", async () => {

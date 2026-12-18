@@ -177,11 +177,14 @@ describe("crm_buscar_imoveis", () => {
 });
 
 describe("migration 9724", () => {
-  it("está espelhada no baseline, inteira (é a definição final da provisionadora do módulo)", () => {
+  it("está espelhada no baseline (a provisionadora e o reaplicar finais moram no espelho da 9725, M06)", () => {
     const nome = readdirSync("supabase/migrations").find((f) => f.endsWith("_9724_imoveis_buscas_da_lia.sql"));
-    const m05 = readFileSync(`supabase/migrations/${nome}`, "utf8");
+    const corpo = readFileSync(`supabase/migrations/${nome}`, "utf8").split("\n").slice(1).join("\n");
+    const provisionadora = corpo.indexOf("-- ── A provisionadora, agora com a busca da Lia");
+    expect(provisionadora).toBeGreaterThan(0);
 
-    expect(readFileSync("supabase/baseline.sql", "utf8")).toContain(m05.split("\n").slice(1).join("\n").trimEnd());
+    // O gatilho das buscas segue no espelho da 9724, inteiro.
+    expect(readFileSync("supabase/baseline.sql", "utf8")).toContain(corpo.slice(0, provisionadora).trimEnd());
   });
 });
 

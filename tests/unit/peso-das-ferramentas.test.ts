@@ -238,6 +238,7 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
   "crm_hotelaria_reservas_do_hospede": { tokens: 272, motivo: HOTELARIA },
   "crm_hotelaria_disponibilidade": { tokens: 357, motivo: HOTELARIA },
   "crm_buscar_imoveis": { tokens: 348, motivo: IMOBILIARIO },
+  "crm_encaminhar_ao_corretor": { tokens: 420, motivo: IMOBILIARIO },
   "crm_amigo_attendance_cancel": { tokens: 312, motivo: AMIGO },
   "crm_amigo_attendance_create": { tokens: 460, motivo: AMIGO },
   "crm_amigo_attendance_reschedule": { tokens: 595, motivo: AMIGO },
@@ -367,7 +368,10 @@ const TETO: Readonly<Record<string, { tokens: number; motivo: string }>> = {
 // +348 de `crm_buscar_imoveis` (M05 do módulo imobiliário), que só entra no catálogo
 // com o módulo `imobiliario` instalado. MEDIDO pelo próprio teste nesta árvore (o
 // total impresso na falha foi 51752), não somado à mão: 51752 = 51404 + 348.
-const TETO_TOTAL = 51752;
+// +420 de `crm_encaminhar_ao_corretor` (M06 do módulo imobiliário), que só entra no
+// catálogo com o módulo instalado. MEDIDO pelo próprio teste nesta árvore (o total
+// impresso na falha foi 52172), não somado à mão: 52172 = 51752 + 420.
+const TETO_TOTAL = 52172;
 
 const VARIANTE = "schedule_followup (com negócio)";
 

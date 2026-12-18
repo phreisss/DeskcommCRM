@@ -1,7 +1,7 @@
 /**
- * PUT /api/v1/imoveis/configuracao — `{ corretor_cadastra }`: libera ou não o
- * corretor (`agent`) para cadastrar e editar imóveis (ticket M02, permissão que
- * veio do original 02).
+ * PUT /api/v1/imoveis/configuracao — `{ corretor_cadastra?, canal_do_resumo_id? }`:
+ * libera ou não o corretor (`agent`) para cadastrar e editar imóveis (ticket M02)
+ * e escolhe o número que manda o resumo ao corretor (ticket M06).
  *
  * Só o gestor muda (`manager`+). Grava pela SESSÃO: a RLS de
  * `imobiliario_configuracoes` exige o mesmo degrau — a rota cobra antes por
@@ -19,7 +19,20 @@ import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
-const corpoSchema = z.object({ corretor_cadastra: z.boolean() });
+/**
+ * Cada campo é opcional e só o que veio é gravado: a tela muda um de cada vez,
+ * e o clique no seletor do número não pode desligar a permissão do corretor.
+ *
+ * `canal_do_resumo_id` (M06): o número que manda o resumo ao corretor. `null`
+ * é o padrão — o mesmo número da conversa do cliente. Número de outra
+ * organização é recusado pelo gatilho do banco (23514), não por esta rota.
+ */
+const corpoSchema = z
+  .object({
+    corretor_cadastra: z.boolean().optional(),
+    canal_do_resumo_id: z.string().uuid().nullable().optional(),
+  })
+  .refine((c) => c.corretor_cadastra !== undefined || c.canal_do_resumo_id !== undefined);
 
 export async function PUT(req: NextRequest): Promise<Response> {
   const supportDenied = await requireSupportWrite();
@@ -34,19 +47,22 @@ export async function PUT(req: NextRequest): Promise<Response> {
     return fail("validation_failed", porta.t("Dados inválidos."), 422, { requestId });
   }
 
+  const mudancas: Record<string, unknown> = {};
+  if (lido.data.corretor_cadastra !== undefined) mudancas.corretor_cadastra = lido.data.corretor_cadastra;
+  if (lido.data.canal_do_resumo_id !== undefined) mudancas.canal_do_resumo_id = lido.data.canal_do_resumo_id;
+
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("imobiliario_configuracoes")
     .upsert(
-      {
-        organization_id: porta.orgId,
-        corretor_cadastra: lido.data.corretor_cadastra,
-        updated_at: new Date().toISOString(),
-      },
+      { organization_id: porta.orgId, ...mudancas, updated_at: new Date().toISOString() },
       { onConflict: "organization_id" },
     )
-    .select("corretor_cadastra")
+    .select("corretor_cadastra, canal_do_resumo_id")
     .single();
+  if (error?.code === "23514") {
+    return fail("validation_failed", porta.t("Esse número não é desta empresa."), 422, { requestId });
+  }
   if (error || !data)
     return fail("internal_error", "Erro ao salvar a configuração.", 500, { requestId });
 
@@ -56,7 +72,7 @@ export async function PUT(req: NextRequest): Promise<Response> {
     action: "imobiliario.configuracao_updated",
     resourceType: "imobiliario_configuracoes",
     resourceId: porta.orgId,
-    metadata: { corretor_cadastra: lido.data.corretor_cadastra },
+    metadata: mudancas,
     requestId,
   });
 

@@ -350,6 +350,13 @@ const PROVA_DE_MODULO: Record<string, { readonly arquivo: string; readonly razao
       "gravadas; ninguém grava busca pela sessão (insert de authenticated = 42501), só a ferramenta " +
       "no servidor; e a ferramenta, com o mesmo pedido, nunca devolve imóvel da outra imobiliária.",
   },
+  imoveis_encaminhamentos: {
+    arquivo: "tests/invariants/imobiliario-encaminhamento.test.ts",
+    razao:
+      "JWT real: o corretor da imobiliária A lê os encaminhamentos da A e nenhum da B, com os dois " +
+      "gravados pela ferramenta; ninguém grava encaminhamento pela sessão (insert de authenticated = " +
+      "42501), só a ferramenta e o envio do resumo no servidor.",
+  },
 };
 
 /* ── probe 1: a varredura de RLS, copiada do irmão (rls-completude-varredura.test.ts) ── */

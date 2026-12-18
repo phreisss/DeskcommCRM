@@ -91,9 +91,12 @@ function listaDoPostgrest(bruto: unknown): string[] {
  * e o Postgres respondia `column ... does not exist`. Chave só de dígitos é
  * índice de array, como no PostgREST (`->>0`).
  */
-function colunaSql(coluna: string): string {
+function colunaSql(coluna: string, prefixo = ""): string {
   const [base, ...resto] = coluna.trim().split(/(->>?)/);
-  let sql = `"${base}"`;
+  // `conversations.organization_id` é coluna da tabela de um embed `!inner`
+  // (filtro do PostgREST na tabela juntada); sem ponto, a coluna é da linha.
+  const ponto = base!.indexOf(".");
+  let sql = ponto > 0 ? `"${base!.slice(0, ponto)}"."${base!.slice(ponto + 1)}"` : `${prefixo}"${base}"`;
   for (let i = 0; i < resto.length; i += 2) {
     const chave = resto[i + 1] ?? "";
     if (!/^[A-Za-z0-9_]+$/.test(chave)) return naoImplementado(`caminho JSON '${coluna}'`);
@@ -106,10 +109,11 @@ function colunaSql(coluna: string): string {
  * Item de projeção — `coluna`, `alias:coluna` ou `alias:metadata->a->>b`.
  * Sem alias, o caminho JSON se chama pela última chave, como no PostgREST.
  */
-function itemDeProjecaoSql(pedaco: string): string {
+function itemDeProjecaoSql(pedaco: string, prefixo = ""): string {
   const m = /^\s*(?:([A-Za-z0-9_]+)\s*:)?\s*(.+?)\s*$/.exec(pedaco)!;
   const caminho = m[2]!;
   const nome = m[1] ?? caminho.split(/->>?/).pop()!;
+  if (prefixo) return `${colunaSql(caminho, prefixo)} as "${nome}"`;
   return nome === caminho ? colunaSql(caminho) : `${colunaSql(caminho)} as "${nome}"`;
 }
 
@@ -117,7 +121,7 @@ function itemDeProjecaoSql(pedaco: string): string {
 function colunasSql(colunas: string): string {
   if (colunas.trim() === "*") return "*";
   return fatiarNoTopo(colunas)
-    .map(itemDeProjecaoSql)
+    .map((pedaco) => itemDeProjecaoSql(pedaco))
     .join(", ");
 }
 
@@ -167,9 +171,46 @@ interface Embed {
   /** `null` = embed REVERSO: a FK mora na tabela embutida e aponta para a externa. */
   colunaFk: string | null;
   colunas: string;
+  /**
+   * `tabela!inner(cols)`: JOIN de verdade pela FK da linha para a tabela, que
+   * some com a linha sem correspondente e aceita filtro `tabela.coluna`. É o
+   * que o rodízio (`lib/routing/eligibles.ts`) usa para ler o histórico de
+   * atribuições de UM número.
+   */
+  interno?: boolean;
+}
+
+/** Os embeds `!inner` de uma projeção. */
+function embedsInternos(colunas: string): Embed[] {
+  if (colunas.trim() === "*") return [];
+  return fatiarNoTopo(colunas).flatMap((p) => {
+    const e = lerEmbed(p);
+    return e?.interno ? [e] : [];
+  });
+}
+
+/** A coluna da LINHA que aponta (FK de uma coluna) para a tabela do embed `!inner`. */
+async function fksDiretas(pool: pg.Pool, tabela: string, colunas: string): Promise<Map<string, string>> {
+  const mapa = new Map<string, string>();
+  for (const e of embedsInternos(colunas)) {
+    const { rows } = await pool.query<{ coluna: string }>(
+      `select a.attname as coluna
+         from pg_constraint c
+         join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+        where c.contype = 'f' and array_length(c.conkey, 1) = 1
+          and c.conrelid = ('public.' || quote_ident($1))::regclass
+          and c.confrelid = ('public.' || quote_ident($2))::regclass`,
+      [tabela, e.alias],
+    );
+    if (rows.length !== 1) naoImplementado(`embed !inner sem FK única: ${tabela} → ${e.alias}`);
+    mapa.set(e.alias, rows[0]!.coluna);
+  }
+  return mapa;
 }
 
 function lerEmbed(pedaco: string): Embed | null {
+  const i = /^\s*([A-Za-z0-9_]+)!inner\s*\(([^]*)\)\s*$/.exec(pedaco);
+  if (i) return { alias: i[1]!, colunaFk: null, colunas: i[2]!, interno: true };
   const m = /^\s*([A-Za-z0-9_]+)\s*:\s*([A-Za-z0-9_]+)\s*\(([^]*)\)\s*$/.exec(pedaco);
   if (m) return { alias: m[1]!, colunaFk: m[2]!, colunas: m[3]! };
   // `crm_lead_scores(ai_probability)` lido a partir de `crm_leads`: a tabela
@@ -225,14 +266,19 @@ function projecaoSql(
   colunas: string,
   aliasExterno: string,
   fkReversa: ReadonlyMap<string, string>,
+  prefixo = "",
 ): { sql: string; temEmbed: boolean } {
-  if (colunas.trim() === "*") return { sql: "*", temEmbed: false };
+  if (colunas.trim() === "*") return { sql: prefixo ? `${prefixo}*` : "*", temEmbed: false };
   let temEmbed = false;
   const sql = fatiarNoTopo(colunas)
     .map((pedaco) => {
       const embed = lerEmbed(pedaco);
-      if (!embed) return itemDeProjecaoSql(pedaco);
+      if (!embed) return itemDeProjecaoSql(pedaco, prefixo);
       temEmbed = true;
+      if (embed.interno) {
+        const cols = fatiarNoTopo(embed.colunas).map((c) => `'${c.trim()}', "${embed.alias}"."${c.trim()}"`);
+        return `jsonb_build_object(${cols.join(", ")}) as "${embed.alias}"`;
+      }
       return embedSql(embed, aliasExterno, fkReversa);
     })
     .join(", ");
@@ -253,6 +299,7 @@ class ConsultaPg<T> implements PromiseLike<RespostaFalsa<T[]>> {
   private teto: number | null = null;
   private ou: ReturnType<typeof ouTemporal> | null = null;
   private fkReversa: ReadonlyMap<string, string> = new Map();
+  private fkDireta: ReadonlyMap<string, string> = new Map();
 
   constructor(
     private readonly pool: pg.Pool,
@@ -376,34 +423,42 @@ class ConsultaPg<T> implements PromiseLike<RespostaFalsa<T[]>> {
 
   private montar(contagem = false): { texto: string; valores: unknown[] } {
     const valores: unknown[] = [];
+    // Com JOIN de embed `!inner`, a coluna sem ponto é da LINHA: o prefixo tira
+    // a ambiguidade (`organization_id` e `created_at` existem nas duas tabelas).
+    const internos = embedsInternos(this.colunas);
+    const p = internos.length > 0 ? "linha." : "";
     const onde = this.filtros.map(([op, c, v]) => {
       // `is` não gasta placeholder: a palavra entra inline.
-      if (op === "is") return `${colunaSql(c)} is ${literalDeIs(v)}`;
-      if (op === "is not") return `${colunaSql(c)} is not ${literalDeIs(v)}`;
+      if (op === "is") return `${colunaSql(c, p)} is ${literalDeIs(v)}`;
+      if (op === "is not") return `${colunaSql(c, p)} is not ${literalDeIs(v)}`;
       valores.push(v);
       // `= any` recebe o array inteiro num placeholder só; os demais operadores
       // são infixos comuns.
-      if (op === "= any") return `${colunaSql(c)} = any($${valores.length})`;
-      if (op === "not = any") return `not (${colunaSql(c)} = any($${valores.length}))`;
-      return `${colunaSql(c)} ${op} $${valores.length}`;
+      if (op === "= any") return `${colunaSql(c, p)} = any($${valores.length})`;
+      if (op === "not = any") return `not (${colunaSql(c, p)} = any($${valores.length}))`;
+      return `${colunaSql(c, p)} ${op} $${valores.length}`;
     });
     if (this.ou) {
       valores.push(this.ou.valor);
-      onde.push(`("${this.ou.coluna}" is null or "${this.ou.coluna}" ${this.ou.operador} $${valores.length})`);
+      onde.push(`(${p}"${this.ou.coluna}" is null or ${p}"${this.ou.coluna}" ${this.ou.operador} $${valores.length})`);
     }
-    const projecao = projecaoSql(this.colunas, "linha", this.fkReversa);
+    const projecao = projecaoSql(this.colunas, "linha", this.fkReversa, p);
     let texto = `select ${contagem ? "count(*)::int as quantidade" : projecao.sql} from public."${this.tabela}"`;
     // O alias só entra quando há embed: a subquery precisa apontar para a
     // coluna de FK DA LINHA EXTERNA, e sem alias a referência seria ambígua.
     if (projecao.temEmbed) texto += " linha";
+    for (const e of internos) {
+      texto += ` join public."${e.alias}" "${e.alias}" on "${e.alias}"."id" = linha."${this.fkDireta.get(e.alias)}"`;
+    }
     if (onde.length > 0) texto += ` where ${onde.join(" and ")}`;
-    if (this.ordem && !contagem) texto += ` order by "${this.ordem.coluna}" ${this.ordem.asc ? "asc" : "desc"}`;
+    if (this.ordem && !contagem) texto += ` order by ${p}"${this.ordem.coluna}" ${this.ordem.asc ? "asc" : "desc"}`;
     if (this.teto !== null && !contagem) texto += ` limit ${this.teto}`;
     return { texto, valores };
   }
 
   private async linhas(): Promise<{ rows: T[]; error: ErroPg | null }> {
     this.fkReversa = await fksReversas(this.pool, this.tabela, this.colunas);
+    this.fkDireta = await fksDiretas(this.pool, this.tabela, this.colunas);
     const { texto, valores } = this.montar();
     try {
       const r = await this.pool.query(texto, valores);
@@ -578,6 +633,15 @@ class AtualizacaoPg<T> implements PromiseLike<RespostaFalsa<unknown>> {
     return this;
   }
 
+  /**
+   * `.in()` na ESCRITA — o handoff põe a conversa na fila só se ela ainda está
+   * num estado que aceita (`in("status", ["open", "pending", "ai_handling"])`).
+   */
+  in(coluna: string, valores: readonly unknown[]): this {
+    this.filtros.push(["= any", coluna, [...valores]]);
+    return this;
+  }
+
   /** `.not(coluna, operador, valor)` — a negação textual do PostgREST. */
   not(coluna: string, operador: string, valor: unknown): this {
     if (operador === "in") {
@@ -611,6 +675,7 @@ class AtualizacaoPg<T> implements PromiseLike<RespostaFalsa<unknown>> {
       if (op === "is") return `${colunaSql(c)} is ${literalDeIs(v)}`;
       if (op === "is not") return `${colunaSql(c)} is not ${literalDeIs(v)}`;
       valores.push(v);
+      if (op === "= any") return `${colunaSql(c)} = any($${valores.length})`;
       if (op === "not = any") return `not (${colunaSql(c)} = any($${valores.length}))`;
       return `${colunaSql(c)} ${op} $${valores.length}`;
     });
