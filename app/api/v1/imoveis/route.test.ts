@@ -479,4 +479,28 @@ describe("PUT /api/v1/imoveis/configuracao — número que envia o resumo ao cor
 
     expect(r.status).toBe(422);
   });
+
+  it("M07: o gestor liga o repasse e muda o prazo, sem mexer no resto", async () => {
+    const gravado: Array<Record<string, unknown>> = [];
+    gravandoEm(gravado, { data: { repasse_ligado: true, prazo_do_ok_minutos: 30 }, error: null });
+    const { PUT } = await import("./configuracao/route");
+
+    const r = await PUT(pedido("/api/v1/imoveis/configuracao", "PUT", { repasse_ligado: true, prazo_do_ok_minutos: 30 }));
+
+    expect(r.status).toBe(200);
+    expect(gravado[0]).toMatchObject({ organization_id: ORG, repasse_ligado: true, prazo_do_ok_minutos: 30 });
+    expect(gravado[0]).not.toHaveProperty("corretor_cadastra");
+    expect(gravado[0]).not.toHaveProperty("canal_do_resumo_id");
+  });
+
+  it.each([4, 241, 15.5])("M07: prazo de %s minutos é recusado (de 5 a 240, inteiro)", async (prazo) => {
+    const gravado: unknown[] = [];
+    gravandoEm(gravado, { data: null, error: null });
+    const { PUT } = await import("./configuracao/route");
+
+    const r = await PUT(pedido("/api/v1/imoveis/configuracao", "PUT", { prazo_do_ok_minutos: prazo }));
+
+    expect(r.status).toBe(422);
+    expect(gravado).toEqual([]);
+  });
 });

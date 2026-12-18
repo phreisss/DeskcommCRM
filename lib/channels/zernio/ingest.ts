@@ -53,6 +53,7 @@ import {
   type EcoDaTransmissao,
 } from "@/lib/campanhas/transmissao";
 import { consumirRespostaDoSuporteNoWhatsApp } from "@/lib/escalacao/resposta-whatsapp-ao-caso";
+import { consumirConfirmacaoDoCorretor } from "@/lib/imoveis/confirmacao-do-corretor";
 
 import { aplicarEfeitosPosEntrada } from "../pos-entrada";
 
@@ -167,6 +168,18 @@ export async function ingestZernioInbound(
   // banco. Só o ramo do telefone é alcançável aqui: a âncora opaca deste canal
   // é do provedor, não o identificador de privacidade do WhatsApp, e casar por
   // ela exigiria um segundo campo na configuração sem consumidor nenhum hoje.
+  // O "ok" do corretor ao resumo do módulo imobiliário (M07), pela mesma razão.
+  if (
+    msg.direction === "inbound" &&
+    (await consumirConfirmacaoDoCorretor(admin, {
+      organizationId: input.organizationId,
+      channelSessionId: input.channelSessionId,
+      identidade: { kind: msg.identity.phone ? "phone" : "unknown", phone: msg.identity.phone, lid: null },
+      texto: msg.text,
+    }))
+  ) {
+    return { status: "ignored", reason: "confirmacao_do_corretor" };
+  }
   if (
     await consumirRespostaDoSuporteNoWhatsApp(admin, {
       organizationId: input.organizationId,

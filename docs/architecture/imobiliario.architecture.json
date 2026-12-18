@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "titulo": "Módulo opcional Imobiliário: do imóvel cadastrado ao corretor avisado",
-  "descricao": "Módulo opcional `imobiliario` (ADR-0002), desligado de fábrica: as tabelas só nascem em fn_imobiliario_provisionar quando o módulo é instalado na instância (lib/imoveis/provisionar.ts). O imóvel é um item do catálogo (catalog_products) com ficha em imoveis_detalhes e campos personalizados (imoveis_campos/imoveis_valores). A atendente de IA busca com crm_buscar_imoveis (só imóveis disponíveis, até 3, com foto), e a busca fica gravada em imoveis_buscas. Quando o cliente está qualificado, crm_encaminhar_ao_corretor reaproveita a passagem para humano (rodízio ou corretor fixo da regra do número), cala a IA, grava imoveis_encaminhamentos e emite imobiliario.resumo_ao_corretor; o handler da fila manda o resumo ao WhatsApp do corretor no horário comercial (8h–20h, seg–sáb), pelo número da conversa ou pelo número escolhido em imobiliario_configuracoes.canal_do_resumo_id. Tickets: M00–M06.",
+  "descricao": "Módulo opcional `imobiliario` (ADR-0002), desligado de fábrica: as tabelas só nascem em fn_imobiliario_provisionar quando o módulo é instalado na instância (lib/imoveis/provisionar.ts). O imóvel é um item do catálogo (catalog_products) com ficha em imoveis_detalhes e campos personalizados (imoveis_campos/imoveis_valores). A atendente de IA busca com crm_buscar_imoveis (só imóveis disponíveis, até 3, com foto), e a busca fica gravada em imoveis_buscas. Quando o cliente está qualificado, crm_encaminhar_ao_corretor reaproveita a passagem para humano (rodízio ou corretor fixo da regra do número), cala a IA, grava imoveis_encaminhamentos e emite imobiliario.resumo_ao_corretor; o handler da fila manda o resumo ao WhatsApp do corretor no horário comercial (8h–20h, seg–sáb), pelo número da conversa ou pelo número escolhido em imobiliario_configuracoes.canal_do_resumo_id. Depois do envio, imobiliario.prazo_do_ok confere o \"ok\" do corretor: a resposta \"ok\" ao resumo é cortada nos três ingestores antes de virar contato (lib/imoveis/confirmacao-do-corretor.ts) e move o negócio para Em atendimento; sem ela no prazo (horário comercial, configurável e desligado de fábrica), lib/imoveis/repasse-do-corretor.ts passa a conversa ao próximo corretor do rodízio com WhatsApp no perfil, pede um resumo novo e avisa o gestor na Central; esgotados, a conversa fica sem dono. Anonimizar o contato anula imoveis_buscas.criterios e imoveis_encaminhamentos.dados (modulo_secoes_lgpd). Tickets: M00–M07.",
   "lanes": [
     { "id": "ui", "label": "Telas e atendimento" },
     { "id": "service", "label": "Serviços e ferramentas" },
@@ -21,31 +21,36 @@
     "whatsappCorretor"
   ],
   "nodes": [
-    { "id": "provisionadora", "lane": "database", "label": "fn_imobiliario_provisionar", "sublabel": "cria as tabelas do módulo ao instalar (migrations 9718–9725)", "type": "table" },
+    { "id": "provisionadora", "lane": "database", "label": "fn_imobiliario_provisionar", "sublabel": "cria as tabelas do módulo ao instalar (migrations 9718–9726)", "type": "table" },
     { "id": "instalar", "lane": "service", "label": "Instalar o módulo", "sublabel": "lib/imoveis/provisionar.ts + lib/imoveis/portao.ts", "type": "service" },
     { "id": "perfil", "lane": "service", "label": "Perfil imobiliário", "sublabel": "scripts/provisionar-imobiliaria.ts (funil de 7 etapas, recursos desligados)", "type": "service" },
     { "id": "cadastro", "lane": "ui", "label": "Tela de imóveis", "sublabel": "app/app/imoveis (lista, filtros, novo, editar, fotos)", "type": "ui" },
     { "id": "telaCampos", "lane": "ui", "label": "Campos personalizados", "sublabel": "app/app/imoveis/campos", "type": "ui" },
-    { "id": "configTela", "lane": "ui", "label": "Configuração do gestor", "sublabel": "_permissao.tsx (corretor cadastra) + _numero-do-resumo.tsx (número do resumo)", "type": "ui" },
+    { "id": "configTela", "lane": "ui", "label": "Configuração do gestor", "sublabel": "_permissao.tsx (corretor cadastra) + _numero-do-resumo.tsx (número do resumo) + _repasse.tsx (repasse e prazo do ok)", "type": "ui" },
     { "id": "apiImoveis", "lane": "service", "label": "API de imóveis", "sublabel": "app/api/v1/imoveis (+ [id], fotos, status)", "type": "service" },
     { "id": "apiCampos", "lane": "service", "label": "API de campos", "sublabel": "app/api/v1/imoveis/campos", "type": "service" },
     { "id": "apiConfig", "lane": "service", "label": "API de configuração", "sublabel": "app/api/v1/imoveis/configuracao (manager+)", "type": "service" },
     { "id": "catalogo", "lane": "database", "label": "catalog_products", "sublabel": "o imóvel é item do catálogo (código, preço, fotos)", "type": "table" },
     { "id": "detalhes", "lane": "database", "label": "imoveis_detalhes", "sublabel": "finalidade, tipo, cidade, bairro, quartos, status", "type": "table" },
     { "id": "campos", "lane": "database", "label": "imoveis_campos + imoveis_valores", "sublabel": "campos personalizados, 'usar na busca'", "type": "table" },
-    { "id": "config", "lane": "database", "label": "imobiliario_configuracoes", "sublabel": "corretor_cadastra, canal_do_resumo_id", "type": "table" },
+    { "id": "config", "lane": "database", "label": "imobiliario_configuracoes", "sublabel": "corretor_cadastra, canal_do_resumo_id, repasse_ligado, prazo_do_ok_minutos", "type": "table" },
     { "id": "buscar", "lane": "service", "label": "crm_buscar_imoveis", "sublabel": "lib/mcp/tools/imoveis.ts + lib/imoveis/busca-da-lia.ts (pacote Vender)", "type": "tool" },
     { "id": "conferir", "lane": "service", "label": "conferirResposta", "sublabel": "lib/imoveis/conferir-resposta.ts — nada citado fora do resultado (só teste)", "type": "lib" },
     { "id": "buscas", "lane": "database", "label": "imoveis_buscas", "sublabel": "critérios pedidos e códigos oferecidos por contato", "type": "table" },
     { "id": "encaminhar", "lane": "service", "label": "crm_encaminhar_ao_corretor", "sublabel": "lib/mcp/tools/encaminhamento.ts (pacote Escalar)", "type": "tool" },
     { "id": "handoff", "lane": "service", "label": "Passagem para humano", "sublabel": "crm_request_human_handoff: rodízio/fixo da regra do número, IA calada", "type": "service" },
-    { "id": "encaminhamentos", "lane": "database", "label": "imoveis_encaminhamentos", "sublabel": "tipo (compra/locação/captação), enviar_em, resumo_enviado_em", "type": "table" },
-    { "id": "timeline", "lane": "database", "label": "crm_lead_activities + api_audit_log", "sublabel": "imovel_encaminhado; imobiliario.lead_encaminhado/resumo_enviado", "type": "table" },
-    { "id": "eventLog", "lane": "database", "label": "event_log", "sublabel": "imobiliario.resumo_ao_corretor", "type": "table" },
+    { "id": "encaminhamentos", "lane": "database", "label": "imoveis_encaminhamentos", "sublabel": "tipo (compra/locação/captação), enviar_em, resumo_enviado_em, confirmado_em, repassado_em", "type": "table" },
+    { "id": "timeline", "lane": "database", "label": "crm_lead_activities + api_audit_log", "sublabel": "imovel_encaminhado, corretor_confirmou, corretor_nao_confirmou; imobiliario.lead_encaminhado/resumo_enviado/corretor_confirmou/lead_repassado", "type": "table" },
+    { "id": "eventLog", "lane": "database", "label": "event_log", "sublabel": "imobiliario.resumo_ao_corretor, imobiliario.prazo_do_ok", "type": "table" },
     { "id": "resumo", "lane": "service", "label": "Resumo ao corretor", "sublabel": "lib/imoveis/resumo-ao-corretor(.handler).ts + encaminhamento.ts (texto e horário)", "type": "service" },
     { "id": "whatsappCliente", "lane": "external", "label": "WhatsApp do cliente", "sublabel": "a conversa com a atendente de IA", "type": "external" },
     { "id": "whatsappCorretor", "lane": "external", "label": "WhatsApp do corretor", "sublabel": "user_organizations.whatsapp_e164", "type": "external" },
-    { "id": "inbox", "lane": "ui", "label": "Inbox do corretor", "sublabel": "a conversa chega atribuída a ele", "type": "ui" }
+    { "id": "inbox", "lane": "ui", "label": "Inbox do corretor", "sublabel": "a conversa chega atribuída a ele", "type": "ui" },
+    { "id": "ingestores", "lane": "service", "label": "Ingestores de mensagem", "sublabel": "lib/waha/ingest.ts, lib/channels/meta/ingest.ts, lib/channels/zernio/ingest.ts", "type": "service" },
+    { "id": "confirmacao", "lane": "service", "label": "O \"ok\" do corretor", "sublabel": "lib/imoveis/confirmacao-do-corretor.ts + confirmacao.ts (ok e variações)", "type": "service" },
+    { "id": "repasse", "lane": "service", "label": "Repasse sem o ok", "sublabel": "lib/imoveis/repasse-do-corretor(.handler).ts — prazo no horário comercial, sem laço", "type": "service" },
+    { "id": "central", "lane": "ui", "label": "Central de avisos", "sublabel": "agent_inbox_items (ref_kind imobiliario_encaminhamento)", "type": "ui" },
+    { "id": "lgpd", "lane": "database", "label": "modulo_secoes_lgpd", "sublabel": "anonimizar o contato anula criterios e dados (migration 9726)", "type": "table" }
   ],
   "edges": [
     { "id": "e1", "from": "instalar", "to": "provisionadora", "label": "instalar na instância" },
@@ -78,6 +83,19 @@
     { "id": "e28", "from": "resumo", "to": "config", "label": "número do resumo (padrão: o da conversa)" },
     { "id": "e29", "from": "resumo", "to": "whatsappCorretor", "label": "resumo com link wa.me, 8h–20h seg–sáb" },
     { "id": "e30", "from": "resumo", "to": "timeline", "label": "imobiliario.resumo_enviado" },
-    { "id": "e31", "from": "whatsappCorretor", "to": "inbox", "label": "corretor abre a conversa" }
+    { "id": "e31", "from": "whatsappCorretor", "to": "inbox", "label": "corretor abre a conversa" },
+    { "id": "e32", "from": "resumo", "to": "eventLog", "label": "emite imobiliario.prazo_do_ok depois do envio" },
+    { "id": "e33", "from": "whatsappCorretor", "to": "ingestores", "label": "corretor responde \"ok\"" },
+    { "id": "e34", "from": "ingestores", "to": "confirmacao", "label": "antes de virar contato" },
+    { "id": "e35", "from": "confirmacao", "to": "encaminhamentos", "label": "confirmado_em por CAS" },
+    { "id": "e36", "from": "confirmacao", "to": "timeline", "label": "corretor_confirmou; negócio vai a Em atendimento" },
+    { "id": "e37", "from": "eventLog", "to": "repasse", "label": "handler imobiliario-prazo-do-ok.v1" },
+    { "id": "e38", "from": "repasse", "to": "config", "label": "regra ligada e prazo atual" },
+    { "id": "e39", "from": "repasse", "to": "inbox", "label": "conversa ao próximo corretor (ou sem dono)" },
+    { "id": "e40", "from": "repasse", "to": "eventLog", "label": "resumo novo ao próximo" },
+    { "id": "e41", "from": "repasse", "to": "central", "label": "aviso ao gestor com o nome do cliente" },
+    { "id": "e42", "from": "repasse", "to": "timeline", "label": "corretor_nao_confirmou + lead_repassado" },
+    { "id": "e43", "from": "lgpd", "to": "buscas", "label": "anula criterios" },
+    { "id": "e44", "from": "lgpd", "to": "encaminhamentos", "label": "anula dados" }
   ]
 }

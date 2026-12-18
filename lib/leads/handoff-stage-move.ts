@@ -66,8 +66,16 @@ export async function moverLeadParaEtapaDeHandoff(
     /** `HandoffReason` de `lib/ai/handoff/orchestrator.ts` — string aqui para não acoplar os dois módulos. */
     reason: string;
     serviceBoundary?: ServiceBoundary;
+    /**
+     * A etapa de destino, quando não é a de handoff. O módulo imobiliário (M07)
+     * move o negócio para `em_atendimento` quando o corretor confirma o
+     * recebimento — a mesma passagem (régua de campos, trava otimista, atividade
+     * e `lead.stage_changed`), outra etapa. Ausente = `SLUG_ETAPA_HANDOFF`.
+     */
+    slugDaEtapa?: string;
   },
 ): Promise<ResultadoDoMovimentoDeHandoff> {
+  const slugDaEtapa = input.slugDaEtapa ?? SLUG_ETAPA_HANDOFF;
   const { data: lead, error: erroLead } = await admin
     .from("crm_leads")
     // `custom_fields` e `won_reason` são lidos POR CAUSA da régua de campos
@@ -107,7 +115,7 @@ export async function moverLeadParaEtapaDeHandoff(
     .from("crm_stages")
     .select("id, name, is_won, is_lost")
     .eq("pipeline_id", leadRow.pipeline_id)
-    .eq("slug", SLUG_ETAPA_HANDOFF)
+    .eq("slug", slugDaEtapa)
     .eq("is_archived", false)
     .maybeSingle();
   if (erroEtapa) {
@@ -119,12 +127,12 @@ export async function moverLeadParaEtapaDeHandoff(
     return { moveu: false, motivo: "indisponivel" };
   }
   let etapa = etapaData;
-  if (!etapa && SLUG_ETAPA_HANDOFF.includes("-")) {
+  if (!etapa && slugDaEtapa.includes("-")) {
     const { data: etapaLegada, error: erroLegada } = await admin
       .from("crm_stages")
       .select("id, name, is_won, is_lost")
       .eq("pipeline_id", leadRow.pipeline_id)
-      .eq("slug", SLUG_ETAPA_HANDOFF.replace(/-/g, "_"))
+      .eq("slug", slugDaEtapa.replace(/-/g, "_"))
       .eq("is_archived", false)
       .maybeSingle();
     if (erroLegada) {

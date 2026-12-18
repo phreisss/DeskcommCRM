@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   assinarFotos: vi.fn(),
   listSelectableChannels: vi.fn(),
   push: vi.fn(),
+  config: { corretor_cadastra: true } as Record<string, unknown>,
 }));
 
 vi.mock("@/lib/channels/selectable", () => ({ listSelectableChannels: mocks.listSelectableChannels }));
@@ -43,7 +44,7 @@ vi.mock("@/lib/supabase/server", () => ({
     from: () => ({
       select: () => ({
         eq: () => ({
-          maybeSingle: async () => ({ data: { corretor_cadastra: true }, error: null }),
+          maybeSingle: async () => ({ data: mocks.config, error: null }),
         }),
       }),
     }),
@@ -113,6 +114,7 @@ beforeEach(() => {
   mocks.lerImoveis.mockResolvedValue({ ok: true, imoveis: [] });
   mocks.assinarFotos.mockResolvedValue({});
   mocks.listSelectableChannels.mockResolvedValue([]);
+  mocks.config = { corretor_cadastra: true };
 });
 
 describe("tela de Imóveis", () => {
@@ -195,6 +197,36 @@ describe("tela de Imóveis", () => {
     document.body.innerHTML = "";
     render(await ImoveisPage(comBusca({})));
     expect(screen.queryByText("Número que envia o resumo ao corretor")).toBeNull();
+  });
+
+  it("M07: o repasse sem o 'ok' vem desligado de fábrica, e o prazo só aparece quando liga", async () => {
+    comPapel("manager", true);
+    render(await ImoveisPage(comBusca({})));
+
+    const chave = screen.getByRole("switch", { name: "Repassar o cliente quando o corretor não confirmar" });
+    expect(chave.getAttribute("aria-checked")).toBe("false");
+    expect(screen.queryByRole("spinbutton", { name: "Prazo para o ok, em minutos" })).toBeNull();
+  });
+
+  it("M07: ligado, o gestor vê o prazo gravado", async () => {
+    comPapel("manager", true);
+    mocks.config = { corretor_cadastra: true, repasse_ligado: true, prazo_do_ok_minutos: 30 };
+    render(await ImoveisPage(comBusca({})));
+
+    expect(
+      screen.getByRole("switch", { name: "Repassar o cliente quando o corretor não confirmar" }).getAttribute("aria-checked"),
+    ).toBe("true");
+    const prazo = screen.getByRole("spinbutton", { name: "Prazo para o ok, em minutos" }) as HTMLInputElement;
+    expect(prazo.value).toBe("30");
+  });
+
+  it("M07: o corretor não vê a regra do repasse", async () => {
+    comPapel("agent", true);
+    mocks.config = { corretor_cadastra: true, repasse_ligado: true, prazo_do_ok_minutos: 30 };
+    mocks.lerImoveis.mockResolvedValue({ ok: true, imoveis: [imovel("i1")] });
+    render(await ImoveisPage(comBusca({})));
+
+    expect(screen.queryByText("Repassar o cliente quando o corretor não confirmar")).toBeNull();
   });
 
   it("a lista mostra a primeira foto como capa e o preço em reais", async () => {

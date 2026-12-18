@@ -1924,6 +1924,11 @@ export const AUDIT_ACTIONS = [
   // e se ficou na fila. `resumo_enviado` é o resumo que chegou ao corretor.
   "imobiliario.lead_encaminhado",
   "imobiliario.resumo_enviado",
+  // M07 — o corretor respondeu "ok" ao resumo (actor_user_id = o corretor), e
+  // o prazo venceu sem o "ok": o cliente passou ao próximo corretor ou ficou
+  // sem dono. resource_type `imoveis_encaminhamento`.
+  "imobiliario.corretor_confirmou",
+  "imobiliario.lead_repassado",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

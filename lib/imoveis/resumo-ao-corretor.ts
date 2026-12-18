@@ -42,6 +42,8 @@ import { resumoAoCorretor, type DadosDaCaptacao, type EntradaDoResumo, type Imov
 import { logger } from "@/lib/logger";
 
 export const HANDLER_RESUMO_AO_CORRETOR = "imobiliario-resumo-ao-corretor.v1";
+/** O evento que o repasse sem o "ok" consome (`lib/imoveis/repasse-do-corretor.ts`, M07). */
+export const EVENTO_PRAZO_DO_OK = "imobiliario.prazo_do_ok";
 const ESPERA_PELO_CORRETOR_MS = 5 * 60_000;
 
 export interface DepsDoResumo {
@@ -56,13 +58,14 @@ interface Encaminhamento {
   contact_id: string;
   conversation_id: string | null;
   tipo: TipoDeEncaminhamento;
+  /** `null` depois que o contato foi anonimizado (seção de LGPD do módulo, migration 9726). */
   dados: {
     nome?: string;
     prazo?: string;
     financiamento?: string;
     visita?: string;
     captacao?: DadosDaCaptacao;
-  };
+  } | null;
   enviar_em: string;
   resumo_enviado_em: string | null;
 }
@@ -87,7 +90,8 @@ async function buscaEImoveis(
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  const ultima = busca as { criterios: PedidoDeBusca; codigos_oferecidos: string[] } | null;
+  // `criterios` é `null` depois que o contato foi anonimizado (LGPD, migration 9726).
+  const ultima = busca as { criterios: PedidoDeBusca | null; codigos_oferecidos: string[] } | null;
   if (!ultima) return { busca: null, imoveis: [] };
   const codigos = ultima.codigos_oferecidos ?? [];
   if (codigos.length === 0) return { busca: ultima.criterios, imoveis: [] };
@@ -183,12 +187,13 @@ export async function enviarResumoAoCorretor(deps: DepsDoResumo, row: EventRow):
     .eq("id", enc.contact_id)
     .maybeSingle();
   const ct = contato as { display_name: string | null; phone_number: string | null } | null;
-  const nome = enc.dados.nome ?? ct?.display_name ?? "Cliente";
+  const dados = enc.dados ?? {};
+  const nome = dados.nome ?? ct?.display_name ?? "Cliente";
   const telefone = ct?.phone_number ?? "";
 
   let entrada: EntradaDoResumo;
-  if (enc.tipo === "captacao" && enc.dados.captacao) {
-    entrada = { tipo: "captacao", nome, telefone, captacao: enc.dados.captacao, visita: enc.dados.visita ?? null };
+  if (enc.tipo === "captacao" && dados.captacao) {
+    entrada = { tipo: "captacao", nome, telefone, captacao: dados.captacao, visita: dados.visita ?? null };
   } else {
     const { busca, imoveis } = await buscaEImoveis(db, org, enc.contact_id);
     entrada = {
@@ -197,9 +202,9 @@ export async function enviarResumoAoCorretor(deps: DepsDoResumo, row: EventRow):
       telefone,
       busca,
       imoveis,
-      prazo: enc.dados.prazo ?? null,
-      financiamento: enc.dados.financiamento ?? null,
-      visita: enc.dados.visita ?? null,
+      prazo: dados.prazo ?? null,
+      financiamento: dados.financiamento ?? null,
+      visita: dados.visita ?? null,
     };
   }
 
@@ -236,5 +241,17 @@ export async function enviarResumoAoCorretor(deps: DepsDoResumo, row: EventRow):
     resource_id: enc.id,
     metadata: { corretor_user_id: corretor, canal_session_id: canal.id, tipo: enc.tipo },
   });
+
+  // M07: a conferência do "ok". Sempre agendada — quem decide se a regra está
+  // ligada, e qual é o prazo, é o consumidor, na hora (mudar a configuração vale
+  // para os resumos que já saíram).
+  const { error: erroPrazo } = await db.rpc("emit_event", {
+    p_event_type: EVENTO_PRAZO_DO_OK,
+    p_entity_kind: "imoveis_encaminhamento",
+    p_entity_id: enc.id,
+    p_payload: { organization_id: org },
+    p_organization_id: org,
+  });
+  if (erroPrazo) logger.warn("[imoveis] conferência do ok não agendada", { organization_id: org });
   return resultado("ok");
 }

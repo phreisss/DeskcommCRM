@@ -1,7 +1,9 @@
 /**
- * PUT /api/v1/imoveis/configuracao — `{ corretor_cadastra?, canal_do_resumo_id? }`:
- * libera ou não o corretor (`agent`) para cadastrar e editar imóveis (ticket M02)
- * e escolhe o número que manda o resumo ao corretor (ticket M06).
+ * PUT /api/v1/imoveis/configuracao — `{ corretor_cadastra?, canal_do_resumo_id?,
+ * repasse_ligado?, prazo_do_ok_minutos? }`: libera ou não o corretor (`agent`)
+ * para cadastrar e editar imóveis (ticket M02), escolhe o número que manda o
+ * resumo ao corretor (ticket M06) e liga o repasse sem o "ok" do corretor, com o
+ * prazo (ticket M07).
  *
  * Só o gestor muda (`manager`+). Grava pela SESSÃO: a RLS de
  * `imobiliario_configuracoes` exige o mesmo degrau — a rota cobra antes por
@@ -31,8 +33,12 @@ const corpoSchema = z
   .object({
     corretor_cadastra: z.boolean().optional(),
     canal_do_resumo_id: z.string().uuid().nullable().optional(),
+    // M07: o repasse sem o "ok" do corretor e o prazo, em minutos de horário
+    // comercial. A faixa é a mesma do CHECK do banco (5 a 240).
+    repasse_ligado: z.boolean().optional(),
+    prazo_do_ok_minutos: z.number().int().min(5).max(240).optional(),
   })
-  .refine((c) => c.corretor_cadastra !== undefined || c.canal_do_resumo_id !== undefined);
+  .refine((c) => Object.values(c).some((v) => v !== undefined));
 
 export async function PUT(req: NextRequest): Promise<Response> {
   const supportDenied = await requireSupportWrite();
@@ -50,6 +56,8 @@ export async function PUT(req: NextRequest): Promise<Response> {
   const mudancas: Record<string, unknown> = {};
   if (lido.data.corretor_cadastra !== undefined) mudancas.corretor_cadastra = lido.data.corretor_cadastra;
   if (lido.data.canal_do_resumo_id !== undefined) mudancas.canal_do_resumo_id = lido.data.canal_do_resumo_id;
+  if (lido.data.repasse_ligado !== undefined) mudancas.repasse_ligado = lido.data.repasse_ligado;
+  if (lido.data.prazo_do_ok_minutos !== undefined) mudancas.prazo_do_ok_minutos = lido.data.prazo_do_ok_minutos;
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -58,7 +66,7 @@ export async function PUT(req: NextRequest): Promise<Response> {
       { organization_id: porta.orgId, ...mudancas, updated_at: new Date().toISOString() },
       { onConflict: "organization_id" },
     )
-    .select("corretor_cadastra, canal_do_resumo_id")
+    .select("corretor_cadastra, canal_do_resumo_id, repasse_ligado, prazo_do_ok_minutos")
     .single();
   if (error?.code === "23514") {
     return fail("validation_failed", porta.t("Esse número não é desta empresa."), 422, { requestId });
