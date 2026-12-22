@@ -1919,6 +1919,10 @@ export const AUDIT_ACTIONS = [
   "imovel.campo_updated",
   "imovel.campo_deleted",
   "imovel.campos_reordered",
+  // M04 — uma planilha de imóveis importada (`app/api/v1/imoveis/importar`).
+  // resource_type `imoveis_importacoes`; metadata leva os números do resultado
+  // (total de linhas, criados, atualizados, erros), nunca o conteúdo.
+  "imovel.imported",
   // M06 — a Lia passou o cliente a um corretor (`crm_encaminhar_ao_corretor`).
   // resource_type `imoveis_encaminhamento`; metadata leva tipo, negócio, corretor
   // e se ficou na fila. `resumo_enviado` é o resumo que chegou ao corretor.

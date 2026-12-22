@@ -41,5 +41,13 @@ export default defineConfig({
         "test-service-role-key-not-a-placeholder-1234567890-1234567890",
     },
   },
-  resolve: { alias: { "@": path.resolve(__dirname, ".") } },
+  resolve: {
+    alias: {
+      "@": path.resolve(__dirname, "."),
+      // O mesmo de `vitest.config.ts`: `server-only` não é dependência do
+      // projeto (o Next o resolve para um módulo vazio). Sem isto, código de
+      // servidor de verdade — `lib/imoveis/servidor.ts` — não roda contra o banco.
+      "server-only": path.resolve(__dirname, "node_modules/next/dist/compiled/server-only/empty.js"),
+    },
+  },
 });

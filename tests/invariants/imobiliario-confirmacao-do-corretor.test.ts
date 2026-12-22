@@ -188,13 +188,23 @@ describe("o número do corretor não é copiado", () => {
 });
 
 describe("migration 9726", () => {
-  it("está espelhada no baseline, inteira (é a definição final da provisionadora do módulo)", () => {
+  it("está espelhada no baseline: o cabeçalho fica, e a provisionadora dela deu lugar à da 9727 (M04)", () => {
     const nome = readdirSync("supabase/migrations").find((f) => f.endsWith("_9726_imoveis_confirmacao_do_corretor.sql"));
     const m07 = readFileSync(`supabase/migrations/${nome}`, "utf8");
     const baseline = readFileSync("supabase/baseline.sql", "utf8");
 
-    expect(baseline).toContain(m07.split("\n").slice(1).join("\n").trimEnd());
-    // Uma definição só da provisionadora no baseline: a desta migration.
-    expect(baseline.split("create or replace function public.fn_imobiliario_provisionar(").length - 1).toBe(1);
+    // A 9726 é só a provisionadora: tudo o que ela trazia (repasse, "ok" e a
+    // LGPD do módulo) segue dentro da provisionadora da 9727, que o espelho da
+    // 9727 confere inteira (`imobiliario-importacao.test.ts`).
+    const cabecalho = m07.slice(m07.indexOf("\n") + 1, m07.indexOf("-- ── A provisionadora")).trimEnd();
+    expect(baseline).toContain(`-- Espelho de supabase/migrations/${nome}.\n${cabecalho}`);
+    for (const trecho of [
+      "add column if not exists repasse_ligado boolean not null default false",
+      "add column if not exists prazo_do_ok_minutos integer not null default 15",
+      "imoveis_encaminhamentos_aguardando_ok_idx",
+      "('imobiliario', 'imoveis_encaminhamentos', 'organization_id = $1 and contact_id = $2', array['dados']",
+    ]) {
+      expect(baseline).toContain(trecho);
+    }
   });
 });
