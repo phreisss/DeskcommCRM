@@ -357,6 +357,13 @@ const PROVA_DE_MODULO: Record<string, { readonly arquivo: string; readonly razao
       "gravados pela ferramenta; ninguém grava encaminhamento pela sessão (insert de authenticated = " +
       "42501), só a ferramenta e o envio do resumo no servidor.",
   },
+  imoveis_importacoes: {
+    arquivo: "tests/invariants/imobiliario-importacao.test.ts",
+    razao:
+      "JWT real: o gestor da imobiliária B lê as importações da B e nenhuma da A, com as duas " +
+      "gravadas pela importação; ninguém grava nem altera o registro pela sessão (insert e update " +
+      "de authenticated = 42501), só a rota no servidor; e a mesma planilha na B não toca imóvel da A.",
+  },
 };
 
 /* ── probe 1: a varredura de RLS, copiada do irmão (rls-completude-varredura.test.ts) ── */

@@ -24,6 +24,8 @@ export {
   Gear,
   // imobiliário (M03): a porta "Campos" da lista de imóveis
   SlidersHorizontal,
+  // imobiliário (M04): a porta "Planilha" da lista de imóveis
+  Table,
   House,
   // admin platform
   Buildings,

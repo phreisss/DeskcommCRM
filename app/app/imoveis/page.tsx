@@ -11,7 +11,7 @@ import { assinarFotos, cadastroLiberado, lerImoveis } from "@/lib/imoveis/servid
 import { moduloLigado } from "@/lib/instalacao/modulos";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { Plus, SlidersHorizontal } from "@/lib/ui/icons";
+import { Plus, SlidersHorizontal, Table } from "@/lib/ui/icons";
 
 import { FiltrosDaLista } from "./_filtros";
 import { ListaDeImoveis } from "./_lista";
@@ -114,6 +114,16 @@ export default async function ImoveisPage({
               <Link href="/app/imoveis/campos">
                 <SlidersHorizontal aria-hidden className="size-4" />
                 {t("Campos")}
+              </Link>
+            </Button>
+          ) : null}
+          {/* M04: importar e baixar a planilha — só do gestor, como a rota. Aparece
+              também com a lista vazia: é o jeito rápido de começar. */}
+          {gestor ? (
+            <Button asChild variant="outline" data-testid="planilha-dos-imoveis">
+              <Link href="/app/imoveis/planilha">
+                <Table aria-hidden className="size-4" />
+                {t("Planilha")}
               </Link>
             </Button>
           ) : null}

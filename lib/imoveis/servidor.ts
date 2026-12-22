@@ -70,14 +70,14 @@ export interface Imovel {
   campos: Record<string, ValorDeCampo>;
 }
 
-interface ValorDoBanco {
+export interface ValorDoBanco {
   campo_id: string;
   valor_bool: boolean | null;
   valor_numero: number | string | null;
   valor_texto: string | null;
 }
 
-interface LinhaDoBanco {
+export interface LinhaDoBanco {
   product_id: string;
   finalidade: Finalidade;
   tipo: TipoDeImovel;

@@ -267,4 +267,48 @@ export const TEXTOS_IMOBILIARIO = {
     es: "Derivación activada: sin el ok en el plazo, el cliente pasa al siguiente corredor",
   },
   "Repasse desligado": { es: "Derivación desactivada" },
+
+  // Planilha de imóveis (M04): app/app/imoveis/planilha e a porta na lista.
+  "Planilha": { es: "Planilla" },
+  "Planilha de imóveis": { es: "Planilla de inmuebles" },
+  "Cadastre ou atualize muitos imóveis de uma vez. Baixe a planilha, edite no Excel ou no Google Planilhas e envie de volta: o código de cada linha diz qual imóvel atualizar, e um código novo cadastra um imóvel.": {
+    es: "Registre o actualice muchos inmuebles a la vez. Descargue la planilla, edítela en Excel o en Google Sheets y envíela de vuelta: el código de cada fila indica qué inmueble actualizar, y un código nuevo registra un inmueble.",
+  },
+  "Baixar a planilha": { es: "Descargar la planilla" },
+  "Vem com todos os imóveis de hoje e uma coluna para cada campo personalizado. Sem imóveis, vem com uma linha de exemplo.": {
+    es: "Trae todos los inmuebles de hoy y una columna para cada campo personalizado. Sin inmuebles, trae una fila de ejemplo.",
+  },
+  "Baixar planilha": { es: "Descargar planilla" },
+  "Planilha para enviar": { es: "Planilla para enviar" },
+  "CSV ou XLSX, até 2 MB e 2.000 linhas. Célula vazia apaga o valor; coluna que não está na planilha fica como está.": {
+    es: "CSV o XLSX, hasta 2 MB y 2.000 filas. Una celda vacía borra el valor; una columna que no está en la planilla queda como está.",
+  },
+  "Enviar planilha": { es: "Enviar planilla" },
+  "Não consegui ler essa planilha.": { es: "No pude leer esa planilla." },
+  "Não consegui enviar o arquivo. Confira a conexão e tente de novo.": {
+    es: "No pude enviar el archivo. Revise la conexión e inténtelo de nuevo.",
+  },
+  "novo": { es: "nuevo" },
+  "novos": { es: "nuevos" },
+  "atualizado": { es: "actualizado" },
+  "atualizados": { es: "actualizados" },
+  "com erro": { es: "con error" },
+  "linha na planilha": { es: "fila en la planilla" },
+  "linhas na planilha": { es: "filas en la planilla" },
+  "Não usei estas colunas:": { es: "No usé estas columnas:" },
+  "Linhas que não entraram": { es: "Filas que no entraron" },
+  "Linha": { es: "Fila" },
+  "…e mais": { es: "…y" },
+  "Corrija essas linhas na planilha e envie de novo: as que já entraram só são atualizadas, não duplicam.": {
+    es: "Corrija esas filas en la planilla y envíela de nuevo: las que ya entraron solo se actualizan, no se duplican.",
+  },
+  "Últimas importações": { es: "Últimas importaciones" },
+  "Nenhuma planilha enviada ainda.": { es: "Todavía no se envió ninguna planilla." },
+  "Quando": { es: "Cuándo" },
+  "Quem enviou": { es: "Quién la envió" },
+  "Arquivo": { es: "Archivo" },
+  "Resultado": { es: "Resultado" },
+  "Sem nome": { es: "Sin nombre" },
+  "Escolha a planilha (.csv ou .xlsx) para enviar.": { es: "Elija la planilla (.csv o .xlsx) para enviar." },
+  "Arquivo maior que": { es: "Archivo mayor que" },
 } as const;

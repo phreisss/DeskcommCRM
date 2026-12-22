@@ -159,6 +159,18 @@ describe("tela de Imóveis", () => {
     expect(screen.queryByRole("link", { name: "Campos" })).toBeNull();
   });
 
+  it("M04: a porta 'Planilha' é só do gestor — e aparece mesmo sem nenhum imóvel cadastrado", async () => {
+    comPapel("manager", true);
+    render(await ImoveisPage(comBusca({})));
+    expect(screen.getByRole("link", { name: "Planilha" }).getAttribute("href")).toBe("/app/imoveis/planilha");
+
+    comPapel("agent", true);
+    mocks.lerImoveis.mockResolvedValue({ ok: true, imoveis: [imovel("i1")] });
+    document.body.innerHTML = "";
+    render(await ImoveisPage(comBusca({})));
+    expect(screen.queryByRole("link", { name: "Planilha" })).toBeNull();
+  });
+
   it("o corretor com a permissão ligada vê o botão (o banco é quem diz)", async () => {
     comPapel("agent", true);
     mocks.lerImoveis.mockResolvedValue({ ok: true, imoveis: [imovel("i1")] });

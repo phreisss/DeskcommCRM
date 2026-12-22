@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "titulo": "Módulo opcional Imobiliário: do imóvel cadastrado ao corretor avisado",
-  "descricao": "Módulo opcional `imobiliario` (ADR-0002), desligado de fábrica: as tabelas só nascem em fn_imobiliario_provisionar quando o módulo é instalado na instância (lib/imoveis/provisionar.ts). O imóvel é um item do catálogo (catalog_products) com ficha em imoveis_detalhes e campos personalizados (imoveis_campos/imoveis_valores). A atendente de IA busca com crm_buscar_imoveis (só imóveis disponíveis, até 3, com foto), e a busca fica gravada em imoveis_buscas. Quando o cliente está qualificado, crm_encaminhar_ao_corretor reaproveita a passagem para humano (rodízio ou corretor fixo da regra do número), cala a IA, grava imoveis_encaminhamentos e emite imobiliario.resumo_ao_corretor; o handler da fila manda o resumo ao WhatsApp do corretor no horário comercial (8h–20h, seg–sáb), pelo número da conversa ou pelo número escolhido em imobiliario_configuracoes.canal_do_resumo_id. Depois do envio, imobiliario.prazo_do_ok confere o \"ok\" do corretor: a resposta \"ok\" ao resumo é cortada nos três ingestores antes de virar contato (lib/imoveis/confirmacao-do-corretor.ts) e move o negócio para Em atendimento; sem ela no prazo (horário comercial, configurável e desligado de fábrica), lib/imoveis/repasse-do-corretor.ts passa a conversa ao próximo corretor do rodízio com WhatsApp no perfil, pede um resumo novo e avisa o gestor na Central; esgotados, a conversa fica sem dono. Anonimizar o contato anula imoveis_buscas.criterios e imoveis_encaminhamentos.dados (modulo_secoes_lgpd). Tickets: M00–M07.",
+  "descricao": "Módulo opcional `imobiliario` (ADR-0002), desligado de fábrica: as tabelas só nascem em fn_imobiliario_provisionar quando o módulo é instalado na instância (lib/imoveis/provisionar.ts). O imóvel é um item do catálogo (catalog_products), cadastrado pela tela ou, de muitos de uma vez, pela planilha do gestor (CSV ou XLSX casada pelo código, cada envio registrado em imoveis_importacoes), com ficha em imoveis_detalhes e campos personalizados (imoveis_campos/imoveis_valores). A atendente de IA busca com crm_buscar_imoveis (só imóveis disponíveis, até 3, com foto), e a busca fica gravada em imoveis_buscas. Quando o cliente está qualificado, crm_encaminhar_ao_corretor reaproveita a passagem para humano (rodízio ou corretor fixo da regra do número), cala a IA, grava imoveis_encaminhamentos e emite imobiliario.resumo_ao_corretor; o handler da fila manda o resumo ao WhatsApp do corretor no horário comercial (8h–20h, seg–sáb), pelo número da conversa ou pelo número escolhido em imobiliario_configuracoes.canal_do_resumo_id. Depois do envio, imobiliario.prazo_do_ok confere o \"ok\" do corretor: a resposta \"ok\" ao resumo é cortada nos três ingestores antes de virar contato (lib/imoveis/confirmacao-do-corretor.ts) e move o negócio para Em atendimento; sem ela no prazo (horário comercial, configurável e desligado de fábrica), lib/imoveis/repasse-do-corretor.ts passa a conversa ao próximo corretor do rodízio com WhatsApp no perfil, pede um resumo novo e avisa o gestor na Central; esgotados, a conversa fica sem dono. Anonimizar o contato anula imoveis_buscas.criterios e imoveis_encaminhamentos.dados (modulo_secoes_lgpd). Tickets: M00–M07.",
   "lanes": [
     { "id": "ui", "label": "Telas e atendimento" },
     { "id": "service", "label": "Serviços e ferramentas" },
@@ -21,7 +21,7 @@
     "whatsappCorretor"
   ],
   "nodes": [
-    { "id": "provisionadora", "lane": "database", "label": "fn_imobiliario_provisionar", "sublabel": "cria as tabelas do módulo ao instalar (migrations 9718–9726)", "type": "table" },
+    { "id": "provisionadora", "lane": "database", "label": "fn_imobiliario_provisionar", "sublabel": "cria as tabelas do módulo ao instalar (migrations 9718–9727)", "type": "table" },
     { "id": "instalar", "lane": "service", "label": "Instalar o módulo", "sublabel": "lib/imoveis/provisionar.ts + lib/imoveis/portao.ts", "type": "service" },
     { "id": "perfil", "lane": "service", "label": "Perfil imobiliário", "sublabel": "scripts/provisionar-imobiliaria.ts (funil de 7 etapas, recursos desligados)", "type": "service" },
     { "id": "cadastro", "lane": "ui", "label": "Tela de imóveis", "sublabel": "app/app/imoveis (lista, filtros, novo, editar, fotos)", "type": "ui" },
@@ -50,7 +50,10 @@
     { "id": "confirmacao", "lane": "service", "label": "O \"ok\" do corretor", "sublabel": "lib/imoveis/confirmacao-do-corretor.ts + confirmacao.ts (ok e variações)", "type": "service" },
     { "id": "repasse", "lane": "service", "label": "Repasse sem o ok", "sublabel": "lib/imoveis/repasse-do-corretor(.handler).ts — prazo no horário comercial, sem laço", "type": "service" },
     { "id": "central", "lane": "ui", "label": "Central de avisos", "sublabel": "agent_inbox_items (ref_kind imobiliario_encaminhamento)", "type": "ui" },
-    { "id": "lgpd", "lane": "database", "label": "modulo_secoes_lgpd", "sublabel": "anonimizar o contato anula criterios e dados (migration 9726)", "type": "table" }
+    { "id": "lgpd", "lane": "database", "label": "modulo_secoes_lgpd", "sublabel": "anonimizar o contato anula criterios e dados (migration 9726)", "type": "table" },
+    { "id": "telaPlanilha", "lane": "ui", "label": "Planilha de imóveis", "sublabel": "app/app/imoveis/planilha — baixar, enviar, resultado e últimas importações (só gestor)", "type": "ui" },
+    { "id": "apiImportar", "lane": "service", "label": "API da planilha", "sublabel": "app/api/v1/imoveis/importar + lib/imoveis/importacao.ts (audita imovel.imported)", "type": "service" },
+    { "id": "importacoes", "lane": "database", "label": "imoveis_importacoes", "sublabel": "cada planilha enviada: quem, arquivo e resultado (migration 9727)", "type": "table" }
   ],
   "edges": [
     { "id": "e1", "from": "instalar", "to": "provisionadora", "label": "instalar na instância" },
@@ -96,6 +99,13 @@
     { "id": "e41", "from": "repasse", "to": "central", "label": "aviso ao gestor com o nome do cliente" },
     { "id": "e42", "from": "repasse", "to": "timeline", "label": "corretor_nao_confirmou + lead_repassado" },
     { "id": "e43", "from": "lgpd", "to": "buscas", "label": "anula criterios" },
-    { "id": "e44", "from": "lgpd", "to": "encaminhamentos", "label": "anula dados" }
+    { "id": "e44", "from": "lgpd", "to": "encaminhamentos", "label": "anula dados" },
+    { "id": "e45", "from": "cadastro", "to": "telaPlanilha", "label": "porta «Planilha»" },
+    { "id": "e46", "from": "telaPlanilha", "to": "apiImportar", "label": "baixar e enviar" },
+    { "id": "e47", "from": "apiImportar", "to": "catalogo", "label": "fn_imobiliario_salvar por linha" },
+    { "id": "e48", "from": "apiImportar", "to": "detalhes", "label": "cria ou atualiza pelo código" },
+    { "id": "e49", "from": "apiImportar", "to": "importacoes", "label": "registra o envio" },
+    { "id": "e50", "from": "importacoes", "to": "telaPlanilha", "label": "últimas importações" },
+    { "id": "e51", "from": "provisionadora", "to": "importacoes", "label": "cria" }
   ]
 }

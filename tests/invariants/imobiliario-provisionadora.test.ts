@@ -24,6 +24,7 @@ moldeDeProvisionadora({
     "imoveis_valores",
     "imoveis_buscas",
     "imoveis_encaminhamentos",
+    "imoveis_importacoes",
   ],
   protecaoPropria: [
     "imoveis_detalhes",
@@ -32,5 +33,6 @@ moldeDeProvisionadora({
     "imoveis_valores",
     "imoveis_buscas",
     "imoveis_encaminhamentos",
+    "imoveis_importacoes",
   ],
 });

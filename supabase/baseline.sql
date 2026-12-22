@@ -94130,11 +94130,47 @@ revoke execute on function public.fn_imobiliario_conferir_configuracao() from pu
 
 -- ---- imobiliário: a confirmação do corretor e o repasse (migration 9726, M07) ----
 
--- ── A provisionadora, agora com a confirmação do corretor ──────────────────
--- Igual à da 9725, mais a regra do repasse em `imobiliario_configuracoes`
--- (`repasse_ligado`, `prazo_do_ok_minutos`) e o "ok" do corretor em
--- `imoveis_encaminhamentos` (`confirmado_em`, `repassado_em`). Mesmas três
--- regras da D4 da 9718. Tudo idempotente: reinstalar não apaga nada.
+-- (A provisionadora que a 9726 definia foi substituída pela da 9727, logo abaixo:
+-- o baseline guarda uma definição só dela, a final.)
+
+-- Espelho de supabase/migrations/20261221120000_9727_imoveis_importacao_por_planilha.sql.
+-- ---- imobiliário: a importação por planilha (migration 9727, M04) ----
+
+-- ── As seções de LGPD do módulo, numa função própria ────────────────────────
+-- Até a 9726 o insert em `modulo_secoes_lgpd` morava dentro da provisionadora,
+-- e a regra 3 da D4 ("o corpo não escreve fora do módulo") reprovava: a tabela
+-- é do núcleo. O molde da casa é o do financeiro e da lista de espera — uma
+-- função `fn_<módulo>_declarar_secoes_lgpd()` que a provisionadora chama. O
+-- conteúdo declarado é o mesmo da 9726.
+create or replace function public.fn_imobiliario_declarar_secoes_lgpd()
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $f$
+begin
+  if to_regclass('public.imoveis_buscas') is null or to_regclass('public.imoveis_encaminhamentos') is null then
+    return;
+  end if;
+  -- `do update`: reinstalar converge a declaração.
+  insert into public.modulo_secoes_lgpd (modulo, tabela, ligacao, colunas, colunas_rotulo)
+    values
+      ('imobiliario', 'imoveis_buscas', 'organization_id = $1 and contact_id = $2', array['criterios'], '{}'::text[]),
+      ('imobiliario', 'imoveis_encaminhamentos', 'organization_id = $1 and contact_id = $2', array['dados'], '{}'::text[])
+    on conflict (modulo, tabela) do update
+      set ligacao = excluded.ligacao, colunas = excluded.colunas, colunas_rotulo = excluded.colunas_rotulo;
+end $f$;
+
+revoke execute on function public.fn_imobiliario_declarar_secoes_lgpd() from public, anon, authenticated;
+grant execute on function public.fn_imobiliario_declarar_secoes_lgpd() to service_role;
+
+comment on function public.fn_imobiliario_declarar_secoes_lgpd() is
+  'Declara as seções de LGPD do módulo imobiliário (imoveis_buscas.criterios e imoveis_encaminhamentos.dados) em modulo_secoes_lgpd (D8). Chamada pela provisionadora; sem as tabelas, não faz nada. Migration 9727.';
+
+-- ── A provisionadora, agora com o registro das importações ─────────────────
+-- Igual à da 9726, mais `imoveis_importacoes`: cada planilha de imóveis que o
+-- gestor enviou (M04). Mesmas três regras da D4 da 9718. Tudo idempotente:
+-- reinstalar não apaga nada.
 create or replace function public.fn_imobiliario_provisionar()
 returns void
 language plpgsql
@@ -94370,19 +94406,47 @@ begin
   alter table public.imoveis_buscas alter column criterios drop not null;
   alter table public.imoveis_encaminhamentos alter column dados drop not null;
   -- A declaração nasce com as tabelas (o molde do financeiro e da lista de
-  -- espera): instalação sem o módulo não tem seção nenhuma do imobiliário.
-  -- `do update`: reinstalar converge a declaração.
-  insert into public.modulo_secoes_lgpd (modulo, tabela, ligacao, colunas, colunas_rotulo)
-    values
-      ('imobiliario', 'imoveis_buscas', 'organization_id = $1 and contact_id = $2', array['criterios'], '{}'::text[]),
-      ('imobiliario', 'imoveis_encaminhamentos', 'organization_id = $1 and contact_id = $2', array['dados'], '{}'::text[])
-    on conflict (modulo, tabela) do update
-      set ligacao = excluded.ligacao, colunas = excluded.colunas, colunas_rotulo = excluded.colunas_rotulo;
+  -- espera): instalação sem o módulo não tem seção nenhuma do imobiliário. Ela
+  -- mora numa função à parte porque `modulo_secoes_lgpd` é do núcleo, e o corpo
+  -- de uma provisionadora só escreve no schema DELA (ADR-0002 D4, medido em
+  -- `tests/invariants/molde-de-provisionadora.ts`).
+  perform public.fn_imobiliario_declarar_secoes_lgpd();
 
   -- A pergunta de cada mensagem recebida: este corretor tem resumo esperando "ok"?
   create index if not exists imoveis_encaminhamentos_aguardando_ok_idx
     on public.imoveis_encaminhamentos (organization_id, corretor_user_id)
     where resumo_enviado_em is not null and confirmado_em is null and repassado_em is null;
+
+  -- M04: cada planilha de imóveis que o gestor enviou — quando, quem, o nome do
+  -- arquivo e o resultado. `erros` é a lista das linhas recusadas (linha e
+  -- motivo), cortada em 100 para a linha não crescer sem teto: o resultado
+  -- completo a pessoa já viu na tela na hora do envio. Os números são do
+  -- resultado inteiro, não da lista cortada.
+  create table if not exists public.imoveis_importacoes (
+    id uuid not null default gen_random_uuid(),
+    organization_id uuid not null references public.organizations(id) on delete cascade,
+    enviado_por_user_id uuid,
+    arquivo text not null,
+    total_linhas integer not null default 0,
+    criados integer not null default 0,
+    atualizados integer not null default 0,
+    com_erro integer not null default 0,
+    erros jsonb not null default '[]'::jsonb,
+    created_at timestamptz not null default now(),
+
+    constraint imoveis_importacoes_pkey primary key (id),
+    constraint imoveis_importacoes_enviado_por_fkey
+      foreign key (enviado_por_user_id) references auth.users(id) on delete set null,
+    constraint imoveis_importacoes_arquivo_check
+      check (char_length(arquivo) between 1 and 255),
+    constraint imoveis_importacoes_numeros_check
+      check (total_linhas >= 0 and criados >= 0 and atualizados >= 0 and com_erro >= 0),
+    constraint imoveis_importacoes_erros_check
+      check (jsonb_typeof(erros) = 'array' and jsonb_array_length(erros) <= 100)
+  );
+
+  create index if not exists imoveis_importacoes_recentes_idx
+    on public.imoveis_importacoes (organization_id, created_at desc);
 
   alter table public.imoveis_detalhes enable row level security;
   alter table public.imobiliario_configuracoes enable row level security;
@@ -94390,6 +94454,7 @@ begin
   alter table public.imoveis_valores enable row level security;
   alter table public.imoveis_buscas enable row level security;
   alter table public.imoveis_encaminhamentos enable row level security;
+  alter table public.imoveis_importacoes enable row level security;
 
   drop policy if exists imoveis_detalhes_select on public.imoveis_detalhes;
   create policy imoveis_detalhes_select
@@ -94549,6 +94614,16 @@ begin
       or organization_id in (select public.fn_user_org_ids())
     );
 
+  -- Importações: a imobiliária lê (a lista "Últimas importações" da tela).
+  -- Ninguém grava pela sessão: quem grava é a rota de importação, no servidor.
+  drop policy if exists imoveis_importacoes_select on public.imoveis_importacoes;
+  create policy imoveis_importacoes_select
+    on public.imoveis_importacoes
+    for select using (
+      public.fn_is_platform_admin()
+      or organization_id in (select public.fn_user_org_ids())
+    );
+
   revoke all on table public.imoveis_detalhes from public, anon, authenticated, service_role;
   grant select, insert, update, delete on table public.imoveis_detalhes to authenticated;
   grant select, insert, update, delete on table public.imoveis_detalhes to service_role;
@@ -94572,6 +94647,10 @@ begin
   revoke all on table public.imoveis_encaminhamentos from public, anon, authenticated, service_role;
   grant select on table public.imoveis_encaminhamentos to authenticated;
   grant select, insert, update, delete on table public.imoveis_encaminhamentos to service_role;
+
+  revoke all on table public.imoveis_importacoes from public, anon, authenticated, service_role;
+  grant select on table public.imoveis_importacoes to authenticated;
+  grant select, insert, delete on table public.imoveis_importacoes to service_role;
 
   drop trigger if exists trg_imobiliario_conferir_vinculo on public.imoveis_detalhes;
   create trigger trg_imobiliario_conferir_vinculo
@@ -94616,6 +94695,9 @@ begin
   comment on table public.imoveis_encaminhamentos is
     'Módulo imobiliário (M06): cada cliente que a Lia qualificou e passou a um corretor — tipo (compra, aluguel ou captação), o que ela coletou, quem recebeu, por qual número e quando o resumo saiu. O envio do resumo espera o horário comercial (seg-sáb, 8h). M07: confirmado_em e repassado_em guardam o "ok" do corretor e o repasse. Leitura da imobiliária; só o servidor grava. Gatilho fn_imobiliario_conferir_encaminhamento recusa contato, negócio, conversa ou número de outra organização.';
 
+  comment on table public.imoveis_importacoes is
+    'Módulo imobiliário (M04): cada planilha de imóveis enviada — quando, quem (enviado_por_user_id), o arquivo e o resultado (total, criados, atualizados, com erro e as primeiras 100 linhas recusadas). Lida pela lista "Últimas importações" da tela de Imóveis. Leitura da imobiliária; só o servidor grava.';
+
   -- D5: RLS já ligada por nós; a rotina aplica as travas de suporte na mesma transação.
   perform public.fn_proteger_modulo_provisionado();
 end;
@@ -94625,9 +94707,9 @@ revoke execute on function public.fn_imobiliario_provisionar() from public, anon
 grant execute on function public.fn_imobiliario_provisionar() to service_role;
 
 comment on function public.fn_imobiliario_provisionar() is
-  'Provisiona o schema do módulo imobiliário (ADR-0002 D2, M01/M02/M03/M05/M06/M07): imoveis_detalhes, imobiliario_configuracoes, imoveis_campos, imoveis_valores, imoveis_buscas (M05) e imoveis_encaminhamentos (M06), que nascem só na instalação do módulo. Sem parâmetro e com EXECUTE só de service_role (D4); termina em fn_proteger_modulo_provisionado() (D5).';
+  'Provisiona o schema do módulo imobiliário (ADR-0002 D2, M01/M02/M03/M04/M05/M06/M07): imoveis_detalhes, imobiliario_configuracoes, imoveis_campos, imoveis_valores, imoveis_buscas (M05), imoveis_encaminhamentos (M06) e imoveis_importacoes (M04), que nascem só na instalação do módulo. Sem parâmetro e com EXECUTE só de service_role (D4); termina em fn_proteger_modulo_provisionado() (D5).';
 
--- ── Quem já instalou recebe a confirmação do corretor agora ─────────────────────────
+-- ── Quem já instalou recebe o registro das importações agora ─────────────────────────
 do $reaplicar$
 begin
   if to_regclass('public.imoveis_detalhes') is not null then
