@@ -101,7 +101,8 @@ function textoDaBusca(b: PedidoDeBusca): string {
   return partes.join(" · ");
 }
 
-function linkDoWhatsApp(telefone: string): string {
+/** O link da conversa com o cliente (também usado pelo aviso de imóvel novo, M08). */
+export function linkDoWhatsApp(telefone: string): string {
   return `https://wa.me/${telefone.replace(/\D/g, "")}`;
 }
 

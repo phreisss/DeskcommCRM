@@ -17,6 +17,7 @@ import { FiltrosDaLista } from "./_filtros";
 import { ListaDeImoveis } from "./_lista";
 import { PermissaoDoCorretor } from "./_permissao";
 import { NumeroDoResumo, type NumeroOferecido } from "./_numero-do-resumo";
+import { AvisoDeImovelNovo } from "./_aviso-de-imovel-novo";
 import { RepasseDoCorretor } from "./_repasse";
 import { listSelectableChannels } from "@/lib/channels/selectable";
 import { ImoveisVazio } from "./_vazio";
@@ -65,11 +66,15 @@ export default async function ImoveisPage({
   let canalDoResumo: string | null = null;
   let repasseLigado = false;
   let prazoDoOk = 15;
+  let avisoLigado = false;
+  let prazoDoAviso = 30;
   let numeros: NumeroOferecido[] = [];
   if (gestor) {
     const { data } = await supabase
       .from("imobiliario_configuracoes")
-      .select("corretor_cadastra, canal_do_resumo_id, repasse_ligado, prazo_do_ok_minutos")
+      .select(
+        "corretor_cadastra, canal_do_resumo_id, repasse_ligado, prazo_do_ok_minutos, aviso_imovel_novo_ligado, aviso_imovel_novo_prazo_dias",
+      )
       .eq("organization_id", org.orgId)
       .maybeSingle();
     const config = data as {
@@ -77,12 +82,17 @@ export default async function ImoveisPage({
       canal_do_resumo_id?: string | null;
       repasse_ligado?: boolean;
       prazo_do_ok_minutos?: number;
+      aviso_imovel_novo_ligado?: boolean;
+      aviso_imovel_novo_prazo_dias?: number;
     } | null;
     corretorCadastra = config?.corretor_cadastra === true;
     canalDoResumo = config?.canal_do_resumo_id ?? null;
     // M07: sem linha de configuração, vale o padrão do banco (desligado, 15 min).
     repasseLigado = config?.repasse_ligado === true;
     prazoDoOk = config?.prazo_do_ok_minutos ?? 15;
+    // M08: sem linha de configuração, vale o padrão do banco (desligado, 30 dias).
+    avisoLigado = config?.aviso_imovel_novo_ligado === true;
+    prazoDoAviso = config?.aviso_imovel_novo_prazo_dias ?? 30;
     // Só números que mandam texto livre: o resumo não cabe num modelo aprovado.
     // Falhar a leitura dos números não derruba a tela de imóveis: o seletor some.
     numeros = await listSelectableChannels(supabase, org.orgId)
@@ -143,6 +153,7 @@ export default async function ImoveisPage({
           <PermissaoDoCorretor ligada={corretorCadastra} />
           {mostraNumeroDoResumo ? <NumeroDoResumo numeros={numeros} atual={canalDoResumo} /> : null}
           <RepasseDoCorretor ligado={repasseLigado} prazo={prazoDoOk} />
+          <AvisoDeImovelNovo ligado={avisoLigado} prazo={prazoDoAviso} />
         </div>
       ) : null}
 

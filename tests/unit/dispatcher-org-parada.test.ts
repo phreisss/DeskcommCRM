@@ -58,6 +58,13 @@ import { aiSentimentHandler } from "@/workers/ai-sentiment-worker.handler";
 import { lgpdExportHandler } from "@/workers/lgpd-export-worker.handler";
 import { lgpdRedactHandler } from "@/workers/lgpd-redact-worker.handler";
 import { mediaDeriveHandler } from "@/workers/media-derive-worker.handler";
+import { repasseDoCorretorHandler } from "@/lib/imoveis/repasse-do-corretor.handler";
+import { resumoAoCorretorHandler } from "@/lib/imoveis/resumo-ao-corretor.handler";
+import {
+  casamentoDoImovelNovoHandler,
+  envioDoAvisoDeImovelNovoHandler,
+  respostaAoAvisoDeImovelNovoHandler,
+} from "@/lib/imoveis/aviso-de-imovel-novo.handler";
 import { mediaPersistHandler } from "@/workers/media-persist-worker.handler";
 import { ragIndexerHandler } from "@/workers/rag-indexer.handler";
 import { lojaIntegradaOrderHandler } from "@/workers/loja-integrada-order.handler";
@@ -123,6 +130,14 @@ const PULA: EventHandler[] = [
   retomadaAoDevolverHandler,
   // Passar a conversa para o agente da etapa muda quem fala com o cliente.
   agenteDaEtapaHandler,
+  // Módulo imobiliário: o resumo e o repasse falam com o corretor (M06, M07); o
+  // aviso de imóvel novo e a resposta a ele falam com cliente e corretor (M08), e
+  // o casamento não deve encher a fila de quem está parado.
+  resumoAoCorretorHandler,
+  repasseDoCorretorHandler,
+  casamentoDoImovelNovoHandler,
+  envioDoAvisoDeImovelNovoHandler,
+  respostaAoAvisoDeImovelNovoHandler,
 ];
 
 const PREFIXO_DE_TESTE = "teste-org-parada";

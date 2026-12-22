@@ -1,9 +1,11 @@
 /**
  * PUT /api/v1/imoveis/configuracao — `{ corretor_cadastra?, canal_do_resumo_id?,
- * repasse_ligado?, prazo_do_ok_minutos? }`: libera ou não o corretor (`agent`)
+ * repasse_ligado?, prazo_do_ok_minutos?, aviso_imovel_novo_ligado?,
+ * aviso_imovel_novo_prazo_dias? }`: libera ou não o corretor (`agent`)
  * para cadastrar e editar imóveis (ticket M02), escolhe o número que manda o
  * resumo ao corretor (ticket M06) e liga o repasse sem o "ok" do corretor, com o
- * prazo (ticket M07).
+ * prazo (ticket M07), e liga o aviso de imóvel novo aos leads antigos, com o
+ * prazo em dias que faz um lead aberto contar como antigo (ticket M08).
  *
  * Só o gestor muda (`manager`+). Grava pela SESSÃO: a RLS de
  * `imobiliario_configuracoes` exige o mesmo degrau — a rota cobra antes por
@@ -37,6 +39,10 @@ const corpoSchema = z
     // comercial. A faixa é a mesma do CHECK do banco (5 a 240).
     repasse_ligado: z.boolean().optional(),
     prazo_do_ok_minutos: z.number().int().min(5).max(240).optional(),
+    // M08: o aviso de imóvel novo e o prazo, em dias sem conversa, para um lead
+    // aberto contar como antigo. A faixa é a do CHECK do banco (7 a 365).
+    aviso_imovel_novo_ligado: z.boolean().optional(),
+    aviso_imovel_novo_prazo_dias: z.number().int().min(7).max(365).optional(),
   })
   .refine((c) => Object.values(c).some((v) => v !== undefined));
 
@@ -58,6 +64,10 @@ export async function PUT(req: NextRequest): Promise<Response> {
   if (lido.data.canal_do_resumo_id !== undefined) mudancas.canal_do_resumo_id = lido.data.canal_do_resumo_id;
   if (lido.data.repasse_ligado !== undefined) mudancas.repasse_ligado = lido.data.repasse_ligado;
   if (lido.data.prazo_do_ok_minutos !== undefined) mudancas.prazo_do_ok_minutos = lido.data.prazo_do_ok_minutos;
+  if (lido.data.aviso_imovel_novo_ligado !== undefined) mudancas.aviso_imovel_novo_ligado = lido.data.aviso_imovel_novo_ligado;
+  if (lido.data.aviso_imovel_novo_prazo_dias !== undefined) {
+    mudancas.aviso_imovel_novo_prazo_dias = lido.data.aviso_imovel_novo_prazo_dias;
+  }
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -66,7 +76,9 @@ export async function PUT(req: NextRequest): Promise<Response> {
       { organization_id: porta.orgId, ...mudancas, updated_at: new Date().toISOString() },
       { onConflict: "organization_id" },
     )
-    .select("corretor_cadastra, canal_do_resumo_id, repasse_ligado, prazo_do_ok_minutos")
+    .select(
+      "corretor_cadastra, canal_do_resumo_id, repasse_ligado, prazo_do_ok_minutos, aviso_imovel_novo_ligado, aviso_imovel_novo_prazo_dias",
+    )
     .single();
   if (error?.code === "23514") {
     return fail("validation_failed", porta.t("Esse número não é desta empresa."), 422, { requestId });

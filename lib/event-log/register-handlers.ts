@@ -41,6 +41,11 @@ import { avisoDeCasoAoSuporteHandler } from "@/lib/escalacao/aviso-ao-suporte.ha
 import { avisoDeHandoffHandler } from "@/lib/escalacao/aviso-de-handoff.handler";
 import { resumoAoCorretorHandler } from "@/lib/imoveis/resumo-ao-corretor.handler";
 import { repasseDoCorretorHandler } from "@/lib/imoveis/repasse-do-corretor.handler";
+import {
+  casamentoDoImovelNovoHandler,
+  envioDoAvisoDeImovelNovoHandler,
+  respostaAoAvisoDeImovelNovoHandler,
+} from "@/lib/imoveis/aviso-de-imovel-novo.handler";
 import { avisoDePropostaNoWhatsAppHandler } from "@/lib/propostas/aviso-no-whatsapp.handler";
 import { avisoDeAgendamentoNoWhatsAppHandler } from "@/lib/agenda/aviso-de-agendamento.handler";
 import { cobrancaSinalHandler } from "@/lib/cobranca/sinal.handler";
@@ -133,6 +138,9 @@ export function ensureHandlersRegistered(): void {
   // então vem junto dos avisos, depois de quem só escreve no banco.
   registerHandler(resumoAoCorretorHandler);
   registerHandler(repasseDoCorretorHandler);
+  registerHandler(casamentoDoImovelNovoHandler);
+  registerHandler(envioDoAvisoDeImovelNovoHandler);
+  registerHandler(respostaAoAvisoDeImovelNovoHandler);
   // Mesmo critério do de cima: sai por rede de terceiro, depois de quem só
   // escreve no banco. Consome o MESMO evento que a notificação do navegador.
   registerHandler(avisoDePropostaNoWhatsAppHandler);

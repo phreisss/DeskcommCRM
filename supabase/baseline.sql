@@ -94167,10 +94167,140 @@ grant execute on function public.fn_imobiliario_declarar_secoes_lgpd() to servic
 comment on function public.fn_imobiliario_declarar_secoes_lgpd() is
   'Declara as seções de LGPD do módulo imobiliário (imoveis_buscas.criterios e imoveis_encaminhamentos.dados) em modulo_secoes_lgpd (D8). Chamada pela provisionadora; sem as tabelas, não faz nada. Migration 9727.';
 
--- ── A provisionadora, agora com o registro das importações ─────────────────
--- Igual à da 9726, mais `imoveis_importacoes`: cada planilha de imóveis que o
--- gestor enviou (M04). Mesmas três regras da D4 da 9718. Tudo idempotente:
--- reinstalar não apaga nada.
+-- (A provisionadora e o reaplicar que a 9727 definia foram substituídos pelos da
+-- 9728, logo abaixo: o baseline guarda uma definição só dela, a final.)
+
+-- Espelho de supabase/migrations/20261222120000_9728_imoveis_aviso_de_imovel_novo.sql.
+
+-- ---- imobiliário: o imóvel novo avisa leads antigos (migration 9728, M08) ----
+
+-- ── O gatilho do imóvel novo: só uma linha no event_log ────────────────────
+-- Trigger nunca faz HTTP (CLAUDE.md, anti-pattern 9). A linha entra na mesma
+-- transação do cadastro, então o dreno só a vê com o imóvel, os detalhes e os
+-- campos personalizados já gravados.
+create or replace function public.fn_imobiliario_emitir_imovel_novo()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $f$
+begin
+  perform public.emit_event(
+    'imobiliario.imovel_novo',
+    'catalog_product',
+    new.product_id,
+    jsonb_build_object('organization_id', new.organization_id),
+    '{}'::jsonb,
+    new.organization_id
+  );
+  return new;
+end $f$;
+revoke execute on function public.fn_imobiliario_emitir_imovel_novo() from public, anon, authenticated, service_role;
+
+-- ── O aviso só aponta para linhas da própria imobiliária ────────────────────
+-- Mesmas regras de fn_imobiliario_conferir_encaminhamento (M06): o servidor
+-- grava com service_role, que passa por cima da RLS.
+create or replace function public.fn_imobiliario_conferir_aviso()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $f$
+begin
+  if not exists (
+       select 1 from public.catalog_products p
+        where p.id = new.product_id and p.organization_id = new.organization_id) then
+    raise exception 'imovel_aviso_imovel_de_outra_organizacao' using errcode = '23514';
+  end if;
+  if not exists (
+       select 1 from public.contacts c
+        where c.id = new.contact_id and c.organization_id = new.organization_id) then
+    raise exception 'imovel_aviso_contato_de_outra_organizacao' using errcode = '23514';
+  end if;
+  if new.lead_id is not null and not exists (
+       select 1 from public.crm_leads l
+        where l.id = new.lead_id and l.organization_id = new.organization_id) then
+    raise exception 'imovel_aviso_negocio_de_outra_organizacao' using errcode = '23514';
+  end if;
+  if new.channel_session_id is not null and not exists (
+       select 1 from public.channel_sessions s
+        where s.id = new.channel_session_id and s.organization_id = new.organization_id) then
+    raise exception 'imovel_aviso_numero_de_outra_organizacao' using errcode = '23514';
+  end if;
+  if new.conversation_id is not null and not exists (
+       select 1 from public.conversations v
+        where v.id = new.conversation_id and v.organization_id = new.organization_id) then
+    raise exception 'imovel_aviso_conversa_de_outra_organizacao' using errcode = '23514';
+  end if;
+  new.updated_at := now();
+  return new;
+end $f$;
+revoke execute on function public.fn_imobiliario_conferir_aviso() from public, anon, authenticated, service_role;
+
+-- ── Enfileirar: no máximo 1 aviso por contato no intervalo ──────────────────
+-- A trava é por contato e vale até o fim da transação: uma planilha com 50
+-- imóveis casa com o mesmo cliente 50 vezes quase ao mesmo tempo, e uma
+-- conferência sem trava deixaria dois passarem. O intervalo (7 dias) vem do
+-- TypeScript (`INTERVALO_ENTRE_AVISOS_DIAS`): uma regra, um número, um lugar.
+-- Devolve 'enfileirado', 'pulado' (aviso recente) ou 'ja_existe' (este imóvel
+-- já avisou este contato).
+create or replace function public.fn_imobiliario_enfileirar_aviso(
+  p_org uuid, p_product uuid, p_contact uuid, p_lead uuid, p_corretor uuid, p_intervalo_dias integer
+)
+returns text
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $f$
+declare
+  v_id uuid;
+begin
+  if p_intervalo_dias is null or p_intervalo_dias < 1 then
+    raise exception 'imovel_aviso_intervalo_invalido' using errcode = '22023';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended('imobiliario_aviso:' || p_org::text || ':' || p_contact::text, 0));
+
+  if exists (select 1 from public.imoveis_avisos a
+              where a.organization_id = p_org and a.product_id = p_product and a.contact_id = p_contact) then
+    return 'ja_existe';
+  end if;
+
+  if exists (select 1 from public.imoveis_avisos a
+              where a.organization_id = p_org and a.contact_id = p_contact
+                and a.status in ('pendente', 'enviado')
+                and coalesce(a.enviado_em, a.created_at) > now() - make_interval(days => p_intervalo_dias)) then
+    insert into public.imoveis_avisos (organization_id, product_id, contact_id, lead_id, corretor_user_id, status, motivo)
+      values (p_org, p_product, p_contact, p_lead, p_corretor, 'pulado', 'aviso_recente');
+    return 'pulado';
+  end if;
+
+  insert into public.imoveis_avisos (organization_id, product_id, contact_id, lead_id, corretor_user_id)
+    values (p_org, p_product, p_contact, p_lead, p_corretor)
+    returning id into v_id;
+
+  perform public.emit_event(
+    'imobiliario.aviso_de_imovel_novo',
+    'imoveis_aviso',
+    v_id,
+    jsonb_build_object('organization_id', p_org),
+    '{}'::jsonb,
+    p_org
+  );
+  return 'enfileirado';
+end $f$;
+
+revoke execute on function public.fn_imobiliario_enfileirar_aviso(uuid, uuid, uuid, uuid, uuid, integer) from public, anon, authenticated;
+grant execute on function public.fn_imobiliario_enfileirar_aviso(uuid, uuid, uuid, uuid, uuid, integer) to service_role;
+
+comment on function public.fn_imobiliario_enfileirar_aviso(uuid, uuid, uuid, uuid, uuid, integer) is
+  'Módulo imobiliário (M08): enfileira o aviso de imóvel novo a um contato com trava por contato — no máximo 1 aviso (pendente ou enviado) no intervalo recebido, e nunca o mesmo imóvel duas vezes. O que fica de fora vira pulado/aviso_recente; o que entra emite imobiliario.aviso_de_imovel_novo. Só service_role. Migration 9728.';
+
+-- ── A provisionadora, agora com os avisos de imóvel novo ────────────────────
+-- Igual à da 9727, mais `imoveis_avisos`, as duas colunas de configuração e
+-- os gatilhos fn_imobiliario_conferir_aviso e fn_imobiliario_emitir_imovel_novo
+-- (M08). Mesmas três regras da D4 da 9718. Tudo idempotente: reinstalar não
+-- apaga nada.
 create or replace function public.fn_imobiliario_provisionar()
 returns void
 language plpgsql
@@ -94255,6 +94385,21 @@ begin
     alter table public.imobiliario_configuracoes
       add constraint imobiliario_configuracoes_prazo_check
       check (prazo_do_ok_minutos between 5 and 240);
+  end if;
+
+  -- M08: o imóvel novo avisa leads antigos. DESLIGADO de fábrica. O prazo diz
+  -- quando um lead aberto vira antigo: sem conversa há mais que isso (7 a 365
+  -- dias; padrão 30). O Perdido é antigo na hora.
+  alter table public.imobiliario_configuracoes
+    add column if not exists aviso_imovel_novo_ligado boolean not null default false;
+  alter table public.imobiliario_configuracoes
+    add column if not exists aviso_imovel_novo_prazo_dias integer not null default 30;
+  if not exists (select 1 from pg_constraint
+                  where conname = 'imobiliario_configuracoes_prazo_do_aviso_check'
+                    and conrelid = 'public.imobiliario_configuracoes'::regclass) then
+    alter table public.imobiliario_configuracoes
+      add constraint imobiliario_configuracoes_prazo_do_aviso_check
+      check (aviso_imovel_novo_prazo_dias between 7 and 365);
   end if;
 
   -- M03: a definição de cada campo personalizado, por imobiliária.
@@ -94448,6 +94593,55 @@ begin
   create index if not exists imoveis_importacoes_recentes_idx
     on public.imoveis_importacoes (organization_id, created_at desc);
 
+  -- M08: cada aviso de imóvel novo a um lead antigo — o imóvel, o contato, o
+  -- negócio, quem era o corretor dono na hora (avisado se o cliente responder),
+  -- por qual número e conversa saiu, e o desfecho. Um imóvel nunca avisa o
+  -- mesmo contato duas vezes (único). `motivo` é código fechado do servidor
+  -- (aviso_recente, opt_out, fora_do_horario...), nunca texto da pessoa.
+  create table if not exists public.imoveis_avisos (
+    id uuid not null default gen_random_uuid(),
+    organization_id uuid not null references public.organizations(id) on delete cascade,
+    product_id uuid not null,
+    contact_id uuid not null,
+    lead_id uuid,
+    corretor_user_id uuid,
+    channel_session_id uuid,
+    conversation_id uuid,
+    status text not null default 'pendente',
+    motivo text,
+    enviado_em timestamptz,
+    respondido_em timestamptz,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+
+    constraint imoveis_avisos_pkey primary key (id),
+    constraint imoveis_avisos_product_fkey
+      foreign key (product_id) references public.catalog_products(id) on delete cascade,
+    constraint imoveis_avisos_contact_fkey
+      foreign key (contact_id) references public.contacts(id) on delete cascade,
+    constraint imoveis_avisos_lead_fkey
+      foreign key (lead_id) references public.crm_leads(id) on delete set null,
+    constraint imoveis_avisos_corretor_fkey
+      foreign key (corretor_user_id) references auth.users(id) on delete set null,
+    constraint imoveis_avisos_canal_fkey
+      foreign key (channel_session_id) references public.channel_sessions(id) on delete set null,
+    constraint imoveis_avisos_conversa_fkey
+      foreign key (conversation_id) references public.conversations(id) on delete set null,
+    constraint imoveis_avisos_um_por_imovel unique (organization_id, product_id, contact_id),
+    constraint imoveis_avisos_status_check
+      check (status in ('pendente', 'enviado', 'pulado', 'falhou')),
+    constraint imoveis_avisos_motivo_check
+      check (motivo is null or motivo ~ '^[a-z][a-z0-9_]{1,59}$')
+  );
+
+  -- "Este contato recebeu aviso nos últimos 7 dias?" e "a quem este cliente respondeu?".
+  create index if not exists imoveis_avisos_contato_idx
+    on public.imoveis_avisos (organization_id, contact_id, created_at desc);
+  -- O teto de 30 por hora conta os enviados de cada número.
+  create index if not exists imoveis_avisos_enviados_idx
+    on public.imoveis_avisos (organization_id, channel_session_id, enviado_em desc)
+    where status = 'enviado';
+
   alter table public.imoveis_detalhes enable row level security;
   alter table public.imobiliario_configuracoes enable row level security;
   alter table public.imoveis_campos enable row level security;
@@ -94455,6 +94649,7 @@ begin
   alter table public.imoveis_buscas enable row level security;
   alter table public.imoveis_encaminhamentos enable row level security;
   alter table public.imoveis_importacoes enable row level security;
+  alter table public.imoveis_avisos enable row level security;
 
   drop policy if exists imoveis_detalhes_select on public.imoveis_detalhes;
   create policy imoveis_detalhes_select
@@ -94624,6 +94819,16 @@ begin
       or organization_id in (select public.fn_user_org_ids())
     );
 
+  -- Avisos (M08): a imobiliária lê. Ninguém grava pela sessão: quem enfileira é
+  -- o casamento com as buscas, e quem envia é o dreno do event_log, no servidor.
+  drop policy if exists imoveis_avisos_select on public.imoveis_avisos;
+  create policy imoveis_avisos_select
+    on public.imoveis_avisos
+    for select using (
+      public.fn_is_platform_admin()
+      or organization_id in (select public.fn_user_org_ids())
+    );
+
   revoke all on table public.imoveis_detalhes from public, anon, authenticated, service_role;
   grant select, insert, update, delete on table public.imoveis_detalhes to authenticated;
   grant select, insert, update, delete on table public.imoveis_detalhes to service_role;
@@ -94651,6 +94856,10 @@ begin
   revoke all on table public.imoveis_importacoes from public, anon, authenticated, service_role;
   grant select on table public.imoveis_importacoes to authenticated;
   grant select, insert, delete on table public.imoveis_importacoes to service_role;
+
+  revoke all on table public.imoveis_avisos from public, anon, authenticated, service_role;
+  grant select on table public.imoveis_avisos to authenticated;
+  grant select, insert, update on table public.imoveis_avisos to service_role;
 
   drop trigger if exists trg_imobiliario_conferir_vinculo on public.imoveis_detalhes;
   create trigger trg_imobiliario_conferir_vinculo
@@ -94682,10 +94891,23 @@ begin
     before insert or update on public.imobiliario_configuracoes
     for each row execute function public.fn_imobiliario_conferir_configuracao();
 
+  drop trigger if exists trg_imobiliario_conferir_aviso on public.imoveis_avisos;
+  create trigger trg_imobiliario_conferir_aviso
+    before insert or update on public.imoveis_avisos
+    for each row execute function public.fn_imobiliario_conferir_aviso();
+
+  -- M08: todo imóvel que ENTRA (tela, planilha do M04, feed do M09) passa por
+  -- este insert — o gatilho só emite a linha no event_log; quem casa com as
+  -- buscas é o dreno. Editar não emite: o aviso é de imóvel novo.
+  drop trigger if exists trg_imobiliario_emitir_imovel_novo on public.imoveis_detalhes;
+  create trigger trg_imobiliario_emitir_imovel_novo
+    after insert on public.imoveis_detalhes
+    for each row execute function public.fn_imobiliario_emitir_imovel_novo();
+
   comment on table public.imoveis_detalhes is
     'Módulo imobiliário (opcional, ADR-0002, M01/M02): os campos de imóvel de um item de catalog_products, 1:1. Preço, código, descrição e fotos ficam no item. Leitura da imobiliária; cadastro de manager para cima ou do corretor liberado (fn_imobiliario_posso_cadastrar); apagar só manager.';
   comment on table public.imobiliario_configuracoes is
-    'Módulo imobiliário (M02): a configuração de cada imobiliária. corretor_cadastra libera o corretor (agent) para cadastrar e editar imóveis; padrão desligado. canal_do_resumo_id (M06) é o número que envia o resumo ao corretor. repasse_ligado e prazo_do_ok_minutos (M07) ligam o repasse ao próximo corretor sem o "ok" no prazo; padrão desligado, 15 minutos. Quem muda é manager para cima.';
+    'Módulo imobiliário (M02): a configuração de cada imobiliária. corretor_cadastra libera o corretor (agent) para cadastrar e editar imóveis; padrão desligado. canal_do_resumo_id (M06) é o número que envia o resumo ao corretor. repasse_ligado e prazo_do_ok_minutos (M07) ligam o repasse ao próximo corretor sem o "ok" no prazo; padrão desligado, 15 minutos. aviso_imovel_novo_ligado e aviso_imovel_novo_prazo_dias (M08) ligam o aviso de imóvel novo a leads antigos; padrão desligado, 30 dias. Quem muda é manager para cima.';
   comment on table public.imoveis_campos is
     'Módulo imobiliário (M03): os campos personalizados de imóvel de cada imobiliária (sim_nao, numero, lista, texto), com a ordem e "usar na busca" (nunca em texto). Leitura da imobiliária; escrita só de manager para cima. O tipo não muda depois de criado.';
   comment on table public.imoveis_valores is
@@ -94698,6 +94920,9 @@ begin
   comment on table public.imoveis_importacoes is
     'Módulo imobiliário (M04): cada planilha de imóveis enviada — quando, quem (enviado_por_user_id), o arquivo e o resultado (total, criados, atualizados, com erro e as primeiras 100 linhas recusadas). Lida pela lista "Últimas importações" da tela de Imóveis. Leitura da imobiliária; só o servidor grava.';
 
+  comment on table public.imoveis_avisos is
+    'Módulo imobiliário (M08): cada aviso de imóvel novo a um lead antigo cuja busca gravada (imoveis_buscas) combinava — o imóvel, o contato, o negócio, o corretor dono na hora, o número e a conversa, o status (pendente, enviado, pulado, falhou) e o motivo (código do servidor). No máximo 1 por contato a cada 7 dias (fn_imobiliario_enfileirar_aviso) e nunca o mesmo imóvel duas vezes. Leitura da imobiliária; só o servidor grava.';
+
   -- D5: RLS já ligada por nós; a rotina aplica as travas de suporte na mesma transação.
   perform public.fn_proteger_modulo_provisionado();
 end;
@@ -94707,9 +94932,9 @@ revoke execute on function public.fn_imobiliario_provisionar() from public, anon
 grant execute on function public.fn_imobiliario_provisionar() to service_role;
 
 comment on function public.fn_imobiliario_provisionar() is
-  'Provisiona o schema do módulo imobiliário (ADR-0002 D2, M01/M02/M03/M04/M05/M06/M07): imoveis_detalhes, imobiliario_configuracoes, imoveis_campos, imoveis_valores, imoveis_buscas (M05), imoveis_encaminhamentos (M06) e imoveis_importacoes (M04), que nascem só na instalação do módulo. Sem parâmetro e com EXECUTE só de service_role (D4); termina em fn_proteger_modulo_provisionado() (D5).';
+  'Provisiona o schema do módulo imobiliário (ADR-0002 D2, M01/M02/M03/M04/M05/M06/M07/M08): imoveis_detalhes, imobiliario_configuracoes, imoveis_campos, imoveis_valores, imoveis_buscas (M05), imoveis_encaminhamentos (M06), imoveis_importacoes (M04) e imoveis_avisos (M08), que nascem só na instalação do módulo. Sem parâmetro e com EXECUTE só de service_role (D4); termina em fn_proteger_modulo_provisionado() (D5).';
 
--- ── Quem já instalou recebe o registro das importações agora ─────────────────────────
+-- ── Quem já instalou recebe os avisos de imóvel novo agora ───────────────────
 do $reaplicar$
 begin
   if to_regclass('public.imoveis_detalhes') is not null then

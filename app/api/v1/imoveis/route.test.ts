@@ -503,4 +503,29 @@ describe("PUT /api/v1/imoveis/configuracao — número que envia o resumo ao cor
     expect(r.status).toBe(422);
     expect(gravado).toEqual([]);
   });
+
+  it("M08: o gestor liga o aviso de imóvel novo e muda o prazo de lead antigo, sem mexer no resto", async () => {
+    const gravado: Array<Record<string, unknown>> = [];
+    gravandoEm(gravado, { data: { aviso_imovel_novo_ligado: true, aviso_imovel_novo_prazo_dias: 45 }, error: null });
+    const { PUT } = await import("./configuracao/route");
+
+    const r = await PUT(
+      pedido("/api/v1/imoveis/configuracao", "PUT", { aviso_imovel_novo_ligado: true, aviso_imovel_novo_prazo_dias: 45 }),
+    );
+
+    expect(r.status).toBe(200);
+    expect(gravado[0]).toMatchObject({ organization_id: ORG, aviso_imovel_novo_ligado: true, aviso_imovel_novo_prazo_dias: 45 });
+    expect(gravado[0]).not.toHaveProperty("repasse_ligado");
+  });
+
+  it.each([6, 366, 30.5])("M08: prazo de %s dias é recusado (de 7 a 365, inteiro)", async (dias) => {
+    const gravado: unknown[] = [];
+    gravandoEm(gravado, { data: null, error: null });
+    const { PUT } = await import("./configuracao/route");
+
+    const r = await PUT(pedido("/api/v1/imoveis/configuracao", "PUT", { aviso_imovel_novo_prazo_dias: dias }));
+
+    expect(r.status).toBe(422);
+    expect(gravado).toEqual([]);
+  });
 });

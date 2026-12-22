@@ -260,13 +260,13 @@ describe("imoveis_importacoes pela sessão (RLS)", () => {
 });
 
 describe("migration 9727", () => {
-  it("está espelhada no baseline, inteira (é a definição final da provisionadora do módulo)", () => {
+  it("está espelhada no baseline (a provisionadora e o reaplicar finais moram no espelho da 9728, M08)", () => {
     const nome = readdirSync("supabase/migrations").find((f) => f.endsWith("_9727_imoveis_importacao_por_planilha.sql"));
-    const m04 = readFileSync(`supabase/migrations/${nome}`, "utf8");
-    const baseline = readFileSync("supabase/baseline.sql", "utf8");
+    const corpo = readFileSync(`supabase/migrations/${nome}`, "utf8").split("\n").slice(1).join("\n");
+    const provisionadora = corpo.indexOf("-- ── A provisionadora, agora com o registro das importações");
+    expect(provisionadora).toBeGreaterThan(0);
 
-    expect(baseline).toContain(m04.split("\n").slice(1).join("\n").trimEnd());
-    // Uma definição só da provisionadora no baseline: a desta migration.
-    expect(baseline.split("create or replace function public.fn_imobiliario_provisionar(").length - 1).toBe(1);
+    // A função das seções de LGPD segue no espelho da 9727, inteira.
+    expect(readFileSync("supabase/baseline.sql", "utf8")).toContain(corpo.slice(0, provisionadora).trimEnd());
   });
 });
