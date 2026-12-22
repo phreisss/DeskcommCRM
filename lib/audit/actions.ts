@@ -1933,6 +1933,10 @@ export const AUDIT_ACTIONS = [
   // sem dono. resource_type `imoveis_encaminhamento`.
   "imobiliario.corretor_confirmou",
   "imobiliario.lead_repassado",
+  // M08 — o aviso de imóvel novo saiu para um lead antigo cuja busca combina
+  // (sistema; resource_type `imoveis_aviso`). Ligar e mudar o prazo da
+  // automação é `imobiliario.configuracao_updated`, como o resto da tela.
+  "imobiliario.aviso_enviado",
 ] as const;
 
 /** Um código de auditoria. Derivado de `AUDIT_ACTIONS` — não redigite a lista. */

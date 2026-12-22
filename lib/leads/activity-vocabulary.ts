@@ -144,6 +144,11 @@ export type ActivityType =
   | "corretor_confirmou"
   | "corretor_nao_confirmou"
   /**
+   * M08 do módulo imobiliário: entrou um imóvel que combina com a última busca
+   * de um lead antigo, e ele recebeu o aviso pelo WhatsApp (feita pelo sistema).
+   */
+  | "imovel_novo_avisado"
+  /**
    * A TROCA DE COMANDO ENTRE PESSOAS. A ida e a volta IA↔humano já estavam aqui
    * (`handoff_triggered`/`handoff_resolved`); assumir, transferir e liberar não
    * geravam linha nenhuma — grep nas três rotas devolvia zero. O efeito era uma
@@ -412,6 +417,7 @@ export const ACTIVITY_LABELS: Record<ActivityType, string> = {
   imovel_encaminhado: "Encaminhado ao corretor",
   corretor_confirmou: "Corretor confirmou o recebimento",
   corretor_nao_confirmou: "Corretor não confirmou no prazo",
+  imovel_novo_avisado: "Avisado de imóvel novo compatível",
   // Rótulos com OBJETO, nunca verbo nu: "Liberou" sozinho não diz o quê, e numa
   // clínica "liberar" é o que se faz com um exame. O resto do arquivo já segue
   // essa régua ("Retorno agendado", "Demanda encerrada").

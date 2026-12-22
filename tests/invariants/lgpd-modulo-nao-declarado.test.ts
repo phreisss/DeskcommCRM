@@ -135,6 +135,12 @@ const ALLOWLIST: Record<string, string> = {
     "definição do campo por organização, e declarar seção faria a anonimização de UM contato apagar " +
     "os campos da imobiliária inteira. O que é do cliente no módulo (imoveis_buscas.criterios e " +
     "imoveis_encaminhamentos.dados) tem seção declarada (migration 9726); provado em imobiliario-lgpd.test.ts.",
+  "imobiliario.imoveis_avisos":
+    "O aviso de imóvel novo (M08) guarda só ponteiros (imóvel, contato, negócio, corretor, número, " +
+    "conversa), um código de motivo e datas — nenhum texto da pessoa: o nome e o telefone vêm de " +
+    "`contacts` na hora do envio, e o texto enviado vive em `messages`, que a cascata do núcleo já " +
+    "redige. Apagar o contato apaga a linha (on delete cascade); anonimizar faz o envio pendente " +
+    "pular (`motivoParaExcluir` recusa anonimizado). Provado em imobiliario-aviso-de-imovel-novo.test.ts.",
   "ouvidoria.ouvidoria_manifestacoes":
     "Decisão escrita no catálogo LGPD (#3611, fatia 1): a manifestação é o " +
     "documento da ouvidoria que a empresa tem de responder, e redigir o texto " +

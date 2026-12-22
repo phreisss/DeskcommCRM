@@ -364,6 +364,13 @@ const PROVA_DE_MODULO: Record<string, { readonly arquivo: string; readonly razao
       "gravadas pela importação; ninguém grava nem altera o registro pela sessão (insert e update " +
       "de authenticated = 42501), só a rota no servidor; e a mesma planilha na B não toca imóvel da A.",
   },
+  imoveis_avisos: {
+    arquivo: "tests/invariants/imobiliario-aviso-de-imovel-novo.test.ts",
+    razao:
+      "JWT real: o corretor da imobiliária A lê os avisos da A e nenhum da B, com os dois enfileirados " +
+      "pelo casamento; ninguém grava aviso pela sessão (insert de authenticated = 42501), só o casamento " +
+      "e o envio no servidor; e o imóvel novo da A nunca enfileira aviso para cliente da B.",
+  },
 };
 
 /* ── probe 1: a varredura de RLS, copiada do irmão (rls-completude-varredura.test.ts) ── */

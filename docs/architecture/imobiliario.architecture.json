@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "titulo": "Módulo opcional Imobiliário: do imóvel cadastrado ao corretor avisado",
-  "descricao": "Módulo opcional `imobiliario` (ADR-0002), desligado de fábrica: as tabelas só nascem em fn_imobiliario_provisionar quando o módulo é instalado na instância (lib/imoveis/provisionar.ts). O imóvel é um item do catálogo (catalog_products), cadastrado pela tela ou, de muitos de uma vez, pela planilha do gestor (CSV ou XLSX casada pelo código, cada envio registrado em imoveis_importacoes), com ficha em imoveis_detalhes e campos personalizados (imoveis_campos/imoveis_valores). A atendente de IA busca com crm_buscar_imoveis (só imóveis disponíveis, até 3, com foto), e a busca fica gravada em imoveis_buscas. Quando o cliente está qualificado, crm_encaminhar_ao_corretor reaproveita a passagem para humano (rodízio ou corretor fixo da regra do número), cala a IA, grava imoveis_encaminhamentos e emite imobiliario.resumo_ao_corretor; o handler da fila manda o resumo ao WhatsApp do corretor no horário comercial (8h–20h, seg–sáb), pelo número da conversa ou pelo número escolhido em imobiliario_configuracoes.canal_do_resumo_id. Depois do envio, imobiliario.prazo_do_ok confere o \"ok\" do corretor: a resposta \"ok\" ao resumo é cortada nos três ingestores antes de virar contato (lib/imoveis/confirmacao-do-corretor.ts) e move o negócio para Em atendimento; sem ela no prazo (horário comercial, configurável e desligado de fábrica), lib/imoveis/repasse-do-corretor.ts passa a conversa ao próximo corretor do rodízio com WhatsApp no perfil, pede um resumo novo e avisa o gestor na Central; esgotados, a conversa fica sem dono. Anonimizar o contato anula imoveis_buscas.criterios e imoveis_encaminhamentos.dados (modulo_secoes_lgpd). Tickets: M00–M07.",
+  "descricao": "Módulo opcional `imobiliario` (ADR-0002), desligado de fábrica: as tabelas só nascem em fn_imobiliario_provisionar quando o módulo é instalado na instância (lib/imoveis/provisionar.ts). O imóvel é um item do catálogo (catalog_products), cadastrado pela tela ou, de muitos de uma vez, pela planilha do gestor (CSV ou XLSX casada pelo código, cada envio registrado em imoveis_importacoes), com ficha em imoveis_detalhes e campos personalizados (imoveis_campos/imoveis_valores). A atendente de IA busca com crm_buscar_imoveis (só imóveis disponíveis, até 3, com foto), e a busca fica gravada em imoveis_buscas. Quando o cliente está qualificado, crm_encaminhar_ao_corretor reaproveita a passagem para humano (rodízio ou corretor fixo da regra do número), cala a IA, grava imoveis_encaminhamentos e emite imobiliario.resumo_ao_corretor; o handler da fila manda o resumo ao WhatsApp do corretor no horário comercial (8h–20h, seg–sáb), pelo número da conversa ou pelo número escolhido em imobiliario_configuracoes.canal_do_resumo_id. Depois do envio, imobiliario.prazo_do_ok confere o \"ok\" do corretor: a resposta \"ok\" ao resumo é cortada nos três ingestores antes de virar contato (lib/imoveis/confirmacao-do-corretor.ts) e move o negócio para Em atendimento; sem ela no prazo (horário comercial, configurável e desligado de fábrica), lib/imoveis/repasse-do-corretor.ts passa a conversa ao próximo corretor do rodízio com WhatsApp no perfil, pede um resumo novo e avisa o gestor na Central; esgotados, a conversa fica sem dono. Anonimizar o contato anula imoveis_buscas.criterios e imoveis_encaminhamentos.dados (modulo_secoes_lgpd). Imóvel novo (tela, planilha ou feed) dispara por gatilho imobiliario.imovel_novo; o casamento compara com a última busca de cada lead antigo (Perdido, ou sem conversa há mais que o prazo do gestor) e enfileira em imoveis_avisos, no máximo 1 por lead a cada 7 dias; o envio manda pelo WhatsApp de segunda a sábado, das 9h às 20h, até 30 por hora por número, e a resposta do cliente avisa o corretor dono. Tickets: M00–M08.",
   "lanes": [
     { "id": "ui", "label": "Telas e atendimento" },
     { "id": "service", "label": "Serviços e ferramentas" },
@@ -53,7 +53,13 @@
     { "id": "lgpd", "lane": "database", "label": "modulo_secoes_lgpd", "sublabel": "anonimizar o contato anula criterios e dados (migration 9726)", "type": "table" },
     { "id": "telaPlanilha", "lane": "ui", "label": "Planilha de imóveis", "sublabel": "app/app/imoveis/planilha — baixar, enviar, resultado e últimas importações (só gestor)", "type": "ui" },
     { "id": "apiImportar", "lane": "service", "label": "API da planilha", "sublabel": "app/api/v1/imoveis/importar + lib/imoveis/importacao.ts (audita imovel.imported)", "type": "service" },
-    { "id": "importacoes", "lane": "database", "label": "imoveis_importacoes", "sublabel": "cada planilha enviada: quem, arquivo e resultado (migration 9727)", "type": "table" }
+    { "id": "importacoes", "lane": "database", "label": "imoveis_importacoes", "sublabel": "cada planilha enviada: quem, arquivo e resultado (migration 9727)", "type": "table" },
+    { "id": "gatilhoImovelNovo", "lane": "database", "label": "gatilho do imóvel novo", "sublabel": "AFTER INSERT em imoveis_detalhes emite imobiliario.imovel_novo (migration 9728); sem HTTP", "type": "trigger" },
+    { "id": "casamento", "lane": "service", "label": "Casamento do imóvel novo", "sublabel": "lib/imoveis/aviso-de-imovel-novo.servidor.ts: última busca de cada lead antigo × imóvel; fila em fn_imobiliario_enfileirar_aviso (1 por lead a cada 7 dias)", "type": "service" },
+    { "id": "avisos", "lane": "database", "label": "imoveis_avisos", "sublabel": "cada aviso de imóvel novo: pendente, enviado, pulado ou falhou, e quando o cliente respondeu (migration 9728)", "type": "table" },
+    { "id": "envioDoAviso", "lane": "service", "label": "Envio do aviso", "sublabel": "seg–sáb 9h–20h, até 30/h por número, proteção do número; reconfere opt-out e imóvel; audita imobiliario.aviso_enviado", "type": "service" },
+    { "id": "respostaAoAviso", "lane": "service", "label": "Resposta ao aviso", "sublabel": "message.received: com corretor dono, avisa no WhatsApp; sem corretor, a Lia atende (ou a Central, se já é humano)", "type": "service" },
+    { "id": "telaAviso", "lane": "ui", "label": "Aviso de imóvel novo (configuração)", "sublabel": "app/app/imoveis/_aviso-de-imovel-novo.tsx: liga/desliga e o prazo de lead antigo, só o gestor", "type": "ui" }
   ],
   "edges": [
     { "id": "e1", "from": "instalar", "to": "provisionadora", "label": "instalar na instância" },
@@ -106,6 +112,22 @@
     { "id": "e48", "from": "apiImportar", "to": "detalhes", "label": "cria ou atualiza pelo código" },
     { "id": "e49", "from": "apiImportar", "to": "importacoes", "label": "registra o envio" },
     { "id": "e50", "from": "importacoes", "to": "telaPlanilha", "label": "últimas importações" },
-    { "id": "e51", "from": "provisionadora", "to": "importacoes", "label": "cria" }
+    { "id": "e51", "from": "provisionadora", "to": "importacoes", "label": "cria" },
+    { "id": "e52", "from": "detalhes", "to": "gatilhoImovelNovo", "label": "insert do imóvel (tela, planilha, feed)" },
+    { "id": "e53", "from": "gatilhoImovelNovo", "to": "eventLog", "label": "imobiliario.imovel_novo" },
+    { "id": "e54", "from": "eventLog", "to": "casamento", "label": "consome o imóvel novo" },
+    { "id": "e55", "from": "buscas", "to": "casamento", "label": "última busca de cada cliente" },
+    { "id": "e56", "from": "casamento", "to": "avisos", "label": "enfileira" },
+    { "id": "e57", "from": "avisos", "to": "eventLog", "label": "imobiliario.aviso_de_imovel_novo" },
+    { "id": "e58", "from": "eventLog", "to": "envioDoAviso", "label": "consome o aviso" },
+    { "id": "e59", "from": "envioDoAviso", "to": "whatsappCliente", "label": "o imóvel que combina" },
+    { "id": "e60", "from": "envioDoAviso", "to": "timeline", "label": "imovel_novo_avisado" },
+    { "id": "e61", "from": "ingestores", "to": "respostaAoAviso", "label": "message.received" },
+    { "id": "e62", "from": "respostaAoAviso", "to": "whatsappCorretor", "label": "cliente respondeu ao aviso" },
+    { "id": "e63", "from": "respostaAoAviso", "to": "central", "label": "sem corretor e já com humano" },
+    { "id": "e64", "from": "telaAviso", "to": "apiConfig", "label": "liga e muda o prazo" },
+    { "id": "e65", "from": "apiConfig", "to": "config", "label": "aviso_imovel_novo_*" },
+    { "id": "e66", "from": "config", "to": "casamento", "label": "ligado? prazo de lead antigo" },
+    { "id": "e67", "from": "provisionadora", "to": "avisos", "label": "cria" }
   ]
 }

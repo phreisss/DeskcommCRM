@@ -10,7 +10,7 @@
  * A medida em 360 px e no computador é pela tela, com o navegador
  * (evidence/m02-imoveis-com-fotos/).
  */
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -239,6 +239,29 @@ describe("tela de Imóveis", () => {
     render(await ImoveisPage(comBusca({})));
 
     expect(screen.queryByText("Repassar o cliente quando o corretor não confirmar")).toBeNull();
+  });
+
+  it("M08: o aviso de imóvel novo nasce desligado, e ligado mostra o prazo de lead antigo", async () => {
+    comPapel("manager", true);
+    render(await ImoveisPage(comBusca({})));
+    const chave = screen.getByRole("switch", { name: "Avisar leads antigos quando entrar imóvel que combina" });
+    expect(chave.getAttribute("aria-checked")).toBe("false");
+    expect(screen.queryByRole("spinbutton", { name: "Lead antigo depois de quantos dias sem conversa" })).toBeNull();
+    cleanup();
+
+    mocks.config = { corretor_cadastra: true, aviso_imovel_novo_ligado: true, aviso_imovel_novo_prazo_dias: 45 };
+    render(await ImoveisPage(comBusca({})));
+    const prazo = screen.getByRole("spinbutton", { name: "Lead antigo depois de quantos dias sem conversa" }) as HTMLInputElement;
+    expect(prazo.value).toBe("45");
+  });
+
+  it("M08: o corretor não vê o aviso de imóvel novo", async () => {
+    comPapel("agent", true);
+    mocks.config = { corretor_cadastra: true, aviso_imovel_novo_ligado: true };
+    mocks.lerImoveis.mockResolvedValue({ ok: true, imoveis: [imovel("i1")] });
+    render(await ImoveisPage(comBusca({})));
+
+    expect(screen.queryByText("Avisar leads antigos quando entrar imóvel que combina")).toBeNull();
   });
 
   it("a lista mostra a primeira foto como capa e o preço em reais", async () => {

@@ -311,4 +311,22 @@ export const TEXTOS_IMOBILIARIO = {
   "Sem nome": { es: "Sin nombre" },
   "Escolha a planilha (.csv ou .xlsx) para enviar.": { es: "Elija la planilla (.csv o .xlsx) para enviar." },
   "Arquivo maior que": { es: "Archivo mayor que" },
+  // M08 — aviso de imóvel novo aos leads antigos (app/app/imoveis/_aviso-de-imovel-novo.tsx).
+  "Avisar leads antigos quando entrar imóvel que combina": {
+    es: "Avisar a los leads antiguos cuando entre un inmueble que coincida",
+  },
+  "Quem está Perdido ou parou de conversar recebe pelo WhatsApp o imóvel que combina com a última busca. No máximo um aviso por semana para cada cliente, de segunda a sábado, das 9h às 20h.": {
+    es: "Quien está Perdido o dejó de conversar recibe por WhatsApp el inmueble que coincide con su última búsqueda. Como máximo un aviso por semana para cada cliente, de lunes a sábado, de 9 a 20 h.",
+  },
+  "Lead antigo depois de quantos dias sem conversa": { es: "Lead antiguo después de cuántos días sin conversar" },
+  "Quem está Perdido recebe sempre; quem está em aberto, só depois desse prazo.": {
+    es: "Quien está Perdido recibe siempre; quien está abierto, solo después de ese plazo.",
+  },
+  "Use um número inteiro de 7 a 365.": { es: "Usa un número entero de 7 a 365." },
+  "Aviso ligado: imóvel novo que combina vai aos leads antigos": {
+    es: "Aviso activado: el inmueble nuevo que coincide va a los leads antiguos",
+  },
+  "Aviso de imóvel novo desligado": { es: "Aviso de inmueble nuevo desactivado" },
+  "Lead antigo depois de": { es: "Lead antiguo después de" },
+  "dias sem conversa": { es: "días sin conversar" },
 } as const;
